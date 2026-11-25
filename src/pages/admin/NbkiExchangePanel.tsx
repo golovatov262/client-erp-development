@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
-const labels:Record<string,string> = {queued:'Ожидает Windows-компонент',processing:'Подписание и шифрование',prepared:'Защищённый файл готов',sending:'Отправляется',sent:'Отправлен — ожидается квитанция',delivery_unknown:'Отправка не подтверждена — требуется сверка с НБКИ',completed:'Получена итоговая квитанция',failed:'Ошибка подготовки',cancelled:'Отменён'};
+const labels:Record<string,string> = {queued:'Ожидает Windows-компонент',processing:'Подписание и шифрование',prepared:'Защищённый файл готов',sending:'Отправляется',sent:'Отправлен — ожидается квитанция',delivery_unknown:'Отправка не подтверждена — требуется сверка с НБКИ',completed:'Обработка завершена',imported:'Файл загружен в историю',failed:'Ошибка подготовки',cancelled:'Отменён'};
 const encode = async (file:File) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text=''; for(let i=0;i<bytes.length;i++) text+=String.fromCharCode(bytes[i]);
@@ -25,7 +25,7 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
   const previousStatus=useRef('');
   const refresh=async(initial=false)=>{
     const next=await nbki.exchangeStatus();setState(next);
-    const status=JSON.stringify(next.packages.map(p=>[p.id,p.status]));
+    const status=JSON.stringify(next.packages.map(p=>[p.id,p.status,p.receipt_status,p.receipts]));
     if(previousStatus.current && previousStatus.current!==status)notify.current();
     previousStatus.current=status;
     if(initial)setConfig({signature_mode:'detached',signature_profile:'CAdES-T',package_suffix:'.zip.p7m',transport:'disabled',...next.config});
@@ -63,11 +63,11 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
   const available=eventIds.filter(id=>!reserved.has(id));
   const update=(key:keyof NbkiExchangeConfig,value:string|boolean)=>{setConfig(c=>({...c,[key]:value}));setEditing(true);};
   const activePackages=state?.packages.filter(p=>!['completed','cancelled'].includes(p.status))||[];
-  const shownPackages=view==='history' ? state?.packages||[] : activePackages;
+  const shownPackages=view==='history' ? state?.history||[] : activePackages;
   const configured=!!(state?.config.recipient && state.config.signer_thumbprint && state.config.tsp_url && state.config.signature_profile==='CAdES-T' && state.config.package_suffix);
   const lastSeen=state?.agents.filter(a=>a.active&&a.last_seen_at).map(a=>a.last_seen_at!).sort().at(-1);
   return <Card>
-    <CardHeader><CardTitle className="text-base">{view==='settings'?'Настройки обмена':view==='history'?'Пакеты и попытки отправки':'2. Отправить готовые события'}</CardTitle></CardHeader>
+    <CardHeader><CardTitle className="text-base">{view==='settings'?'Настройки обмена':view==='history'?'Пакеты и результаты НБКИ':'2. Отправить готовые события'}</CardTitle></CardHeader>
     <CardContent className="space-y-4 text-sm">
       <p hidden={view!=='settings'}>XML подписывается на вашем Windows-ПК, помещается в ZIP и шифруется сертификатом НБКИ. Закрытый ключ остаётся в реестре Windows. Для фонового обмена ПК должен быть включён, а пользователь — вошедшим в Windows.</p>
       {error&&<div role="alert" className="text-destructive whitespace-pre-wrap">{error}</div>}
@@ -147,17 +147,45 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
       <p className="mt-1 text-muted-foreground">{state?.config.auto_receive?'Квитанции получает Windows-компонент. Загружать их вручную не нужно.':'Автоматическое получение квитанций выключено. Его можно включить в настройках; ручная загрузка доступна в истории.'}</p>
       {state&&!activePackages.length&&<p className="mt-3">Пакетов в работе нет. Результаты завершённых отправок — ниже и в истории.</p>}</div>
       </div>}
-      {view==='history'&&<p className="text-muted-foreground">Здесь сохранены исходные XML, защищённые файлы и статусы всех попыток. Итог принятия событий смотрите в результатах обработки ниже.</p>}
-      {view!=='settings'&&<details key={view} open={view==='operations'}>
-      <summary hidden={view!=='history'} className="cursor-pointer font-medium">Показать попытки отправки · {shownPackages.length}</summary>
-      {shownPackages.map(p=><div key={p.id} className="border-t pt-3 space-y-1">
-        <div className="font-medium break-all">№{p.id} · {p.file_name}</div><div>{labels[p.status]||p.status} · {p.event_ids.length} событий</div>
+      {view==='history'&&<p className="text-muted-foreground">Квитанция №1 подтверждает получение файла, квитанция №2 — результат обработки событий.</p>}
+      {view!=='settings'&&<div className="space-y-4">
+      {state&&!shownPackages.length&&<p className="text-muted-foreground">{view==='history'?'История пока пуста. Здесь появятся пакеты и результаты НБКИ.':'Пакетов в работе нет.'}</p>}
+      {shownPackages.map(p=>{
+        const receipts=p.receipts||[];
+        const completed=!!receipts.find(r=>r.kind===2||r.status==='rejected');
+        return <div key={p.id!=null?`package-${p.id}`:`file-${p.source_file_id}`} className="border-b pb-4 space-y-2">
+        <div className="font-medium break-all">{p.id!=null?`№${p.id}`:'Архивный файл'} · {p.file_name}</div>
+        <div>{completed?'Обработка завершена':labels[p.status]||p.status} · событий: {p.events_count??p.event_ids.length}</div>
+        <div className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString('ru-RU')}</div>
+        {p.accepted!=null&&p.rejected!=null&&<p>Принято: {p.accepted}. Отклонено: {p.rejected}.</p>}
+        {p.acceptance_basis&&<p>Принятие подтверждено оператором, без итоговой квитанции.</p>}
+        {[1,2].map(kind=>{
+          const receipt=receipts.find(r=>r.kind===kind);
+          const firstRejected=receipts.some(r=>r.kind===1&&r.status==='rejected');
+          const missing=kind===2&&p.receipt_status==='received'?'ожидается результат обработки':p.source_file_id?'не сохранена в истории':['cancelled','failed'].includes(p.status)?'не получена':p.status==='queued'||p.status==='processing'||p.status==='prepared'?'ожидается после отправки':'ожидается';
+          const label=receipt?({received:'файл получен',accepted:'все события приняты',partial:'часть событий принята',rejected:kind===1?'файл отклонён':'события отклонены'} as Record<string,string>)[receipt.status]||receipt.status:kind===2&&firstRejected?'не ожидается — файл отклонён на первом этапе':missing;
+          return <div key={kind}>Квитанция №{kind} (ticket{kind}): {label}
+            {receipt?.receipt_time&&<span className="ml-2 text-xs text-muted-foreground">{new Date(receipt.receipt_time).toLocaleString('ru-RU')}</span>}
+          </div>;
+        })}
+        {!receipts.length&&p.receipt_status&&p.receipt_status!=='unknown'&&!p.acceptance_basis&&<p>Сохранённый результат: {({accepted:'все события приняты',partial:'часть событий принята',received:'файл получен',rejected:'отказ'} as Record<string,string>)[p.receipt_status]||p.receipt_status}.</p>}
+        {p.receipt_status&&p.receipt_status!=='unknown'&&!p.acceptance_basis&&!p.signature_verified&&<p className="text-xs text-amber-700">Подпись квитанции требует проверки CryptoPro</p>}
+        {!!p.errors?.length&&<details>
+          <summary className="cursor-pointer text-destructive">Ошибки квитанций: {p.errors.length}</summary>
+          <div className="mt-2 space-y-2">{p.errors.map((e,i)=><div key={i} className="text-sm break-words text-destructive">
+            Квитанция №{e.receipt_kind}{e.order_num!=null&&` · событие №${e.order_num}`}{e.error_code&&` · код ${e.error_code}`}
+            {e.uid&&<div>УИД {e.uid}</div>}
+            {e.block_name&&<div>Блок {e.block_name}</div>}
+            {e.field_name&&<div>{e.field_name}{e.field_value!=null&&` = ${e.field_value}`}</div>}
+            {e.error_message&&<div>{e.error_message}</div>}
+          </div>)}</div>
+        </details>}
         {p.error&&<p className="text-destructive break-words">{p.error}</p>}
         {p.status==='delivery_unknown'&&<p className="text-amber-700">Не отправляйте повторно до сверки с НБКИ: файл мог быть получен.</p>}
-        <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>download(p.id,true)}>Исходный XML</Button>{p.encrypted_name&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>download(p.id)}>Скачать защищённый файл</Button>}
-        {['queued','prepared','failed'].includes(p.status)&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>run(async()=>{await nbki.exchangeAction('exchange_cancel',{id:p.id});})}>Отменить пакет</Button>}</div>
-      </div>)}
-      </details>}
+        {p.id!=null&&<div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>download(p.id!,true)}>Исходный XML</Button>{p.encrypted_name&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>download(p.id!)}>Скачать защищённый файл</Button>}
+        {['queued','prepared','failed'].includes(p.status)&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>run(async()=>{await nbki.exchangeAction('exchange_cancel',{id:p.id});})}>Отменить пакет</Button>}</div>}
+      </div>})}
+      </div>}
     </CardContent>
   </Card>;
 }

@@ -139,6 +139,54 @@ def reserved(cur, org, ids):
         raise ValueError(f'События уже включены в пакет обмена №{row[0]}')
 
 
+def exchange_history(cur, org, packages):
+    """Join attempts with imported files and actual receipts, without inferring tickets."""
+    if __package__:
+        from .nbki_import import parse_receipt_zip, source_profile
+    else:
+        from nbki_import import parse_receipt_zip, source_profile
+    source_id = source_profile(cur, org)['source_id']
+    cur.execute("""SELECT id,reg_number,document_time,events_count,events_accepted,
+        events_rejected,receipt_status,receipt_signature_verified,acceptance_basis
+        FROM nbki_source_files WHERE org_id=%s AND archived_at IS NULL
+        ORDER BY document_time DESC,id DESC""", (org,))
+    files = [dict(zip(('source_file_id','reg_number','created_at','events_count','accepted',
+                      'rejected','receipt_status','signature_verified','acceptance_basis'), r))
+             for r in cur.fetchall()]
+    cur.execute("""SELECT u.source_file_id,u.payload FROM nbki_receipt_uploads u
+        JOIN nbki_source_files f ON f.id=u.source_file_id
+        WHERE f.org_id=%s AND f.archived_at IS NULL ORDER BY u.uploaded_at,u.id""", (org,))
+    receipts = {}
+    for fid, payload in cur.fetchall():
+        try:
+            receipt = parse_receipt_zip(bytes(payload), source_id=source_id)
+        except ValueError:
+            continue  # Keep the file visible even if a historical receipt cannot be parsed.
+        receipts.setdefault(fid, {})[receipt['kind']] = receipt
+    cur.execute("""SELECT e.source_file_id,e.receipt_kind,e.error_code,e.error_message,
+        e.uid,e.order_num,e.block_name,e.field_name,e.field_value
+        FROM nbki_receipt_errors e JOIN nbki_source_files f ON f.id=e.source_file_id
+        WHERE f.org_id=%s AND f.archived_at IS NULL ORDER BY e.id""", (org,))
+    errors = {}
+    for fid, *values in cur.fetchall():
+        errors.setdefault(fid, []).append(dict(zip(('receipt_kind','error_code','error_message',
+            'uid','order_num','block_name','field_name','field_value'), values)))
+    by_reg = {p['reg_number']: p for p in packages}
+    history = list(packages)
+    for f in files:
+        item = by_reg.get(f['reg_number'])
+        if item is None:
+            item = {'id': None, 'file_name': f['reg_number']+'.xml', 'event_ids': [],
+                    'status': 'imported'}
+            history.append(item)
+        # Package timestamps and transport status remain authoritative for attempts.
+        created = item.get('created_at') or f['created_at']
+        item.update(f, created_at=created,
+                    receipts=list(receipts.get(f['source_file_id'], {}).values()),
+                    errors=errors.get(f['source_file_id'], []))
+    return sorted(history, key=lambda p: str(p.get('created_at') or ''), reverse=True)
+
+
 def admin(cur, conn, org, method, body, actor):
     action = body['action']
     if action == 'exchange_status' and method == 'GET':
@@ -149,7 +197,8 @@ def admin(cur, conn, org, method, body, actor):
             packages = [dict(r) for r in q.fetchall()]
             q.execute('SELECT id,name,active,last_seen_at,diagnostic FROM nbki_exchange_agents WHERE org_id=%s ORDER BY id DESC',(org,))
             agents = [dict(r) for r in q.fetchall()]
-        return json.loads(json.dumps({'config':config,'packages':packages,'agents':agents},default=str))
+        history = exchange_history(cur, org, packages)
+        return json.loads(json.dumps({'config':config,'packages':packages,'history':history,'agents':agents},default=str))
     if method != 'POST':
         raise ValueError('Неверный метод запроса')
     if action == 'exchange_settings':

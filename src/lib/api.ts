@@ -2207,9 +2207,18 @@ export type NbkiExchangeConfig = {
   tsp_url?:string; signature_profile?:string; mchd_base64?:string; protocol_version?:number;
   recipient?:NbkiExchangeCertificate; receipt_signer?:NbkiExchangeCertificate;
 };
+export type NbkiHistoryItem = {
+  id:number|null; file_name:string; reg_number:string; event_ids:number[]; status:string;
+  error?:string; encrypted_name?:string; created_at:string; source_file_id?:number;
+  events_count?:number; accepted?:number|null; rejected?:number|null; receipt_status?:string;
+  signature_verified?:boolean; acceptance_basis?:string|null;
+  receipts?:{kind:number;status:string;receipt_time?:string|null}[];
+  errors?:(NbkiReceiptError & {order_num?:number|null})[];
+};
 export type NbkiExchangeStatus = {
   config:NbkiExchangeConfig;
-  packages:{id:number;file_name:string;reg_number:string;event_ids:number[];status:string;error?:string;encrypted_name?:string;created_at:string}[];
+  packages:(NbkiHistoryItem & {id:number})[];
+  history:NbkiHistoryItem[];
   agents:{id:number;name:string;active:boolean;last_seen_at?:string;diagnostic:{error?:string;receipt_error?:string;certificates?:{thumbprint:string;subject:string;valid_until:string}[]}}[];
 };
 
