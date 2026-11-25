@@ -255,10 +255,11 @@ def _event(cur, facts, accounting, debt, debt_preview, interest, smp, *, bureau=
     _add(accounting_block, 'calcDate', calc_date)
     _add(accounting_block, 'unaccountedSum', '0.00')
     # FL_55 presence follows this loan's own historical precedent too; its
-    # static application fields are reused verbatim from the organization's
+    # static application fields are reused from the organization's
     # last confirmed-accepted report for this UID, since CRM has no concept
-    # of the original loan-application process (source/way/stage codes) to
-    # compute them itself.
+    # of the original loan-application process. Stage is event-specific:
+    # NBKI requires C55.11 = 5 for event 2.3 even if the historical block
+    # still carries approval stage 2. Preserve the source evidence and dates.
     if report_blocks and report_blocks.get('include_application'):
         block = report_blocks.get('application_block') or {}
         if not block:
@@ -272,7 +273,9 @@ def _event(cur, facts, accounting, debt, debt_preview, interest, smp, *, bureau=
         for key in ('role','sum','currency','uid','applicationDate','sourceCode','wayCode',
                     'approvalEndDate','stageEndDate','purposeCode','stageCode','stageDate',
                     'applicationCode','num','loanSum','loanCurrency','platformExist_0','platformExist_1'):
-            if key in block:
+            if key == 'stageCode':
+                _add(application, key, '5')
+            elif key in block:
                 _add(application, key, block[key])
 
     participation = _add(event, 'FL_56_Participation')

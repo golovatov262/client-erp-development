@@ -125,8 +125,29 @@ class Event23XmlTests(unittest.TestCase):
                        {'remaining_interest_candidate': '10'}, {})
         application = event.find('./FL_55_Application')
         self.assertIsNotNone(application)
-        self.assertEqual([c.tag for c in application], ['role', 'sum', 'wayCode'])
+        self.assertEqual([c.tag for c in application], ['role', 'sum', 'wayCode', 'stageCode'])
         self.assertEqual(application.find('./wayCode').text, '6')
+
+    def test_event23_application_stage_is_5_without_mutating_historical_evidence(self):
+        import copy
+        for stage in ('2', '5', None):
+            with self.subTest(stage=stage):
+                block = {'applicationDate': '2025-12-30', 'stageDate': '2026-01-01',
+                         'wayCode': '6', 'num': 'original-application'}
+                if stage is not None:
+                    block['stageCode'] = stage
+                facts = self._base_facts(report_blocks={
+                    'include_application': True, 'application_block': block})
+                before = copy.deepcopy(facts)
+                event = _event(Cursor(), facts, {}, self._base_debt(), {},
+                               {'remaining_interest_candidate': '10'}, {})
+                application = event.find('FL_55_Application')
+                self.assertEqual(application.findtext('stageCode'), '5')
+                self.assertEqual(len(application.findall('stageCode')), 1)
+                for key, value in block.items():
+                    if key != 'stageCode':
+                        self.assertEqual(application.findtext(key), value)
+                self.assertEqual(facts, before)
 
     def test_fl55_required_by_precedent_but_missing_data_raises(self):
         facts = self._base_facts(report_blocks={
