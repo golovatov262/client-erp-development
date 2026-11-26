@@ -1,3 +1,8 @@
+try:
+    from sms_config import get_smsaero_credentials
+except ImportError:
+    from backend.sms_config import get_smsaero_credentials
+
 import json
 import os
 import re
@@ -5337,8 +5342,7 @@ def generate_sms_code():
     return '%06d' % (secrets.randbelow(900000) + 100000)
 
 def send_smsaero(phone, text):
-    email = os.environ.get('SMSAERO_EMAIL', '')
-    api_key = os.environ.get('SMSAERO_API_KEY', '')
+    email, api_key = get_smsaero_credentials()
     if not email or not api_key:
         return False, 'SMS-сервис не настроен'
     clean = ''.join(c for c in phone if c.isdigit())
@@ -5360,8 +5364,7 @@ def send_smsaero(phone, text):
         return False, str(e)
 
 def get_smsaero_balance():
-    email = os.environ.get('SMSAERO_EMAIL', '')
-    api_key = os.environ.get('SMSAERO_API_KEY', '')
+    email, api_key = get_smsaero_credentials()
     if not email or not api_key:
         return None
     url = 'https://gate.smsaero.ru/v2/balance'
@@ -7163,7 +7166,7 @@ def handle_notifications(method, params, body, staff, cur, conn):
                 pass
         if not msg_body and not member_texts:
             return {'error': 'Введите текст сообщения'}
-        if not os.environ.get('SMSAERO_EMAIL') or not os.environ.get('SMSAERO_API_KEY'):
+        if not all(get_smsaero_credentials()):
             return {'error': 'SMSAero не настроен (нет SMSAERO_EMAIL / SMSAERO_API_KEY)'}
 
         base_text = (title + '. ' + msg_body) if title else msg_body

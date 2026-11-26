@@ -1,3 +1,8 @@
+try:
+    from sms_config import get_smsaero_credentials
+except ImportError:
+    from backend.sms_config import get_smsaero_credentials
+
 import base64
 import json
 import os
@@ -136,8 +141,7 @@ def get_org_for_member(cur, member_id):
 
 
 def send_smsaero(phone, text):
-    email = os.environ.get('SMSAERO_EMAIL', '')
-    api_key = os.environ.get('SMSAERO_API_KEY', '')
+    email, api_key = get_smsaero_credentials()
     if not email or not api_key:
         return False, 'SMS-сервис не настроен'
     clean = ''.join(c for c in phone if c.isdigit())
@@ -889,7 +893,7 @@ def send_max_savings_reminders(cur, conn, check_date, settings):
 def send_sms_payment_reminders(cur, conn, check_date, settings):
     if settings.get('enabled', 'false') != 'true':
         return {'skipped': True, 'reason': 'SMS reminders disabled'}
-    if not os.environ.get('SMSAERO_EMAIL') or not os.environ.get('SMSAERO_API_KEY'):
+    if not all(get_smsaero_credentials()):
         return {'skipped': True, 'reason': 'SMSAero not configured'}
 
     today_str = check_date if isinstance(check_date, str) else check_date.isoformat()
@@ -989,7 +993,7 @@ def send_sms_payment_reminders(cur, conn, check_date, settings):
 def send_sms_savings_reminders(cur, conn, check_date, settings):
     if settings.get('savings_enabled', 'false') != 'true':
         return {'skipped': True, 'reason': 'SMS savings reminders disabled'}
-    if not os.environ.get('SMSAERO_EMAIL') or not os.environ.get('SMSAERO_API_KEY'):
+    if not all(get_smsaero_credentials()):
         return {'skipped': True, 'reason': 'SMSAero not configured'}
 
     today_str = check_date if isinstance(check_date, str) else check_date.isoformat()
