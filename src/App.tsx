@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import AppLayout from "@/components/layout/AppLayout";
+import Collections from "@/pages/Collections";
 import Dashboard from "@/pages/Dashboard";
 import Members from "@/pages/Members";
 import Loans from "@/pages/Loans";
@@ -46,7 +47,8 @@ const AppRoutes = () => {
       <Route path="/loan-application" element={<LoanApplicationPublic />} />
       <Route path="/office/login" element={user ? <Navigate to="/office" replace /> : <Login />} />
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-        <Route path="/office" element={<Dashboard />} />
+        <Route path="/office" element={user?.role === "lawyer" ? <Navigate to="/office/collections" replace /> : <Dashboard />} />
+        <Route path="/office/collections" element={<Collections />} />
         <Route path="/office/members" element={<Members />} />
         <Route path="/office/loans" element={<Loans />} />
         <Route path="/office/savings" element={<Savings />} />

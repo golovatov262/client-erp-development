@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 
-const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер" };
+const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер", lawyer: "Юрист" };
 
 const Header = ({ chatUnread = 0 }: { chatUnread?: number }) => {
   const { user } = useAuth();
@@ -23,7 +23,7 @@ const Header = ({ chatUnread = 0 }: { chatUnread?: number }) => {
       </div>
 
       <div className="flex items-center gap-3">
-        <Button
+        {user?.role !== "lawyer" && <Button
           variant="ghost"
           size="icon"
           className="relative h-9 w-9"
@@ -36,7 +36,7 @@ const Header = ({ chatUnread = 0 }: { chatUnread?: number }) => {
               {chatUnread > 9 ? "9+" : chatUnread}
             </span>
           )}
-        </Button>
+        </Button>}
         <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
           <Icon name="User" size={16} className="text-primary" />
         </div>

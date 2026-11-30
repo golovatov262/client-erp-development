@@ -27,7 +27,7 @@ const AppLayout = () => {
       <Sidebar chatUnread={totalUnread} />
       <div className="flex-1 flex flex-col min-w-0">
         <Header chatUnread={totalUnread} />
-        <main className="flex-1 p-6 overflow-auto">
+        <main className="flex-1 p-3 md:p-6 overflow-auto">
           <Outlet />
         </main>
       </div>

@@ -4501,7 +4501,7 @@ def generate_members_xlsx(members):
     wb.save(buf)
     return buf.getvalue()
 
-def generate_loans_list_xlsx(loans):
+def generate_loans_list_xlsx(loans, cur):
     from openpyxl import Workbook
     from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
     from openpyxl.utils import get_column_letter
@@ -4553,21 +4553,13 @@ def generate_loans_list_xlsx(loans):
         row['has_collateral_label'] = 'Залог' if row.get('collateral_count') else 'Без залога'
         if not row.get('org_short_name'):
             row['org_short_name'] = row.get('org_name', '')
-        # Срок просрочки считаем от даты последнего платежа (а если платежей ещё не
-        # было — от даты выдачи займа) до текущей даты. Показываем только для реально
-        # просроченных договоров.
-        overdue_days_calc = ''
-        if row.get('status') == 'overdue':
-            ref_date_raw = row.get('last_payment_date') or row.get('start_date')
-            if ref_date_raw:
-                try:
-                    ref_date = ref_date_raw if isinstance(ref_date_raw, date) else date.fromisoformat(str(ref_date_raw))
-                    overdue_days_calc = (date.today() - ref_date).days
-                    if overdue_days_calc < 0:
-                        overdue_days_calc = 0
-                except (ValueError, TypeError):
-                    overdue_days_calc = ''
-        row['overdue_days_calc'] = overdue_days_calc
+        # Same due-date rule as the collection workspace; partial payment does not reset age.
+        try:
+            from collection_rules import overdue
+        except ImportError:
+            from backend.collection_rules import overdue
+        schedule_rows = query_rows(cur, "SELECT payment_date,payment_amount,paid_amount,status FROM loan_schedule WHERE loan_id=%s" % int(row['id']))
+        row['overdue_days_calc'] = overdue(schedule_rows)['overdue_days'] or ''
         for df in ('start_date', 'end_date', 'last_payment_date'):
             if row.get(df):
                 raw = str(row[df])
@@ -4827,7 +4819,7 @@ def handle_export(params, cur):
             ) lp ON lp.loan_id = l.id
             ORDER BY l.created_at DESC
         """)
-        data = generate_loans_list_xlsx(rows)
+        data = generate_loans_list_xlsx(rows, cur)
         ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         fn = 'loans_%s.xlsx' % datetime.now().strftime('%Y%m%d')
         return {'file': base64.b64encode(data).decode('utf-8'), 'content_type': ct, 'filename': fn}
@@ -5446,7 +5438,7 @@ def get_staff_session(params, headers, cur):
     cur.execute(
         "SELECT cs.user_id, u.name, u.role, u.login FROM client_sessions cs "
         "JOIN users u ON u.id=cs.user_id "
-        "WHERE cs.token=%s AND cs.expires_at > NOW() AND u.role IN ('admin','manager')",
+        "WHERE cs.token=%s AND cs.expires_at > NOW() AND u.role IN ('admin','manager','lawyer') AND u.status='active'",
         (token,)
     )
     row = cur.fetchone()
@@ -5470,7 +5462,7 @@ def handle_staff_auth(body, cur, conn, ip=''):
 
         cur.execute(
             "SELECT id, name, role, login, password_hash FROM users "
-            "WHERE login=%s AND role IN ('admin','manager') AND status='active'",
+            "WHERE login=%s AND role IN ('admin','manager','lawyer') AND status='active'",
             (login,)
         )
         row = cur.fetchone()
@@ -5500,7 +5492,7 @@ def handle_staff_auth(body, cur, conn, ip=''):
         cur.execute(
             "SELECT u.id, u.name, u.role, u.login FROM users u "
             "JOIN client_sessions cs ON cs.user_id=u.id "
-            "WHERE cs.token=%s AND cs.expires_at > NOW() AND u.role IN ('admin','manager')",
+            "WHERE cs.token=%s AND cs.expires_at > NOW() AND u.role IN ('admin','manager','lawyer') AND u.status='active'",
             (token,)
         )
         row = cur.fetchone()
@@ -5565,7 +5557,7 @@ def handle_users(method, params, body, staff, cur, conn):
             member_id = body.get('member_id')
             if not login or not name:
                 return {'error': 'Логин и имя обязательны'}
-            if role not in ('admin', 'manager', 'client'):
+            if role not in ('admin', 'manager', 'client', 'lawyer'):
                 return {'error': 'Недопустимая роль'}
             if role == 'client' and not member_id:
                 return {'error': 'Для клиента необходимо указать пайщика'}
@@ -5597,7 +5589,7 @@ def handle_users(method, params, body, staff, cur, conn):
             params_list = []
             for f in ALLOWED_USER_FIELDS:
                 if f in body and body[f] is not None:
-                    if f == 'role' and body[f] not in ('admin', 'manager', 'client'):
+                    if f == 'role' and body[f] not in ('admin', 'manager', 'client', 'lawyer'):
                         return {'error': 'Недопустимая роль'}
                     if f == 'status' and body[f] not in ('active', 'blocked'):
                         return {'error': 'Недопустимый статус'}
@@ -8863,7 +8855,7 @@ def handle_sber_test(params, body):
     return results
 
 
-PROTECTED_ENTITIES = {'dashboard', 'members', 'loans', 'savings', 'shares', 'export', 'users', 'audit', 'org_settings', 'organizations', 'member_checks', 'podft', 'member_orgs', 'api_keys', 'integration_secrets', 'loan_applications', 'saving_applications', 'agents', 'agent_leads', 'agent_rewards', 'loan_collateral', 'nbki', 'okb', 'bki_fields'}
+PROTECTED_ENTITIES = {'collections', 'dashboard', 'members', 'loans', 'savings', 'shares', 'export', 'users', 'audit', 'org_settings', 'organizations', 'member_checks', 'podft', 'member_orgs', 'api_keys', 'integration_secrets', 'loan_applications', 'saving_applications', 'agents', 'agent_leads', 'agent_rewards', 'loan_collateral', 'nbki', 'okb', 'bki_fields'}
 
 def hash_api_key(key):
     return hashlib.sha256(key.encode()).hexdigest()
@@ -10312,7 +10304,23 @@ def handler(event, context):
         elif entity in ('push', 'notifications'):
             staff = get_staff_session(params, ev_headers, cur)
 
-        if entity in ('okb','okb_agent'):
+        # Lawyers can only access the scoped workspace, never accounting/admin endpoints.
+        session_staff = staff or get_staff_session(params, ev_headers, cur)
+        if session_staff and session_staff.get('role') == 'lawyer' and entity not in ('collections','staff_auth'):
+            return {'statusCode': 403, 'headers': headers, 'body': json.dumps({'error': 'Доступ юриста ограничен разделом взыскания'})}
+
+        if entity == 'collections':
+            try:
+                try:
+                    from collections_api import handle as collection_handle
+                except ImportError:
+                    from backend.collections_api import handle as collection_handle
+                result = collection_handle(method, params, body, staff, cur, conn)
+            except PermissionError as exc:
+                conn.rollback(); result = {'_status':403,'error':str(exc)}
+            except (ValueError, TypeError, KeyError, binascii.Error) as exc:
+                conn.rollback(); result = {'_status':400,'error':str(exc)}
+        elif entity in ('okb','okb_agent'):
             try:
                 try:
                     from okb_exchange import admin as okb_admin, agent as okb_agent

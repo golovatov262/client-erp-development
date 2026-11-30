@@ -476,7 +476,7 @@ async function requestAgent<T>(method: string, params?: Params, body?: unknown, 
   return data;
 }
 
-async function request<T>(method: string, params?: Params, body?: unknown): Promise<T> {
+export async function request<T>(method: string, params?: Params, body?: unknown): Promise<T> {
   const url = new URL(API_URL);
   if (params) {
     Object.entries(params).forEach(([key, val]) => {

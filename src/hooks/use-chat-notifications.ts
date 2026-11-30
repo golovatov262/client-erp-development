@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/AuthContext";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { api, ChatConversationStaff } from "@/lib/api";
 
@@ -32,12 +33,14 @@ export interface ChatNotificationEvent {
 }
 
 const useChatNotifications = () => {
+  const { user } = useAuth();
   const [totalUnread, setTotalUnread] = useState(0);
   const [lastEvent, setLastEvent] = useState<ChatNotificationEvent | null>(null);
   const prevUnreadRef = useRef<Record<number, number>>({});
   const initialLoadRef = useRef(true);
 
   const poll = useCallback(async () => {
+    if (!user || user.role === "lawyer") return;
     try {
       const list: ChatConversationStaff[] = await api.chat.staffList();
       const total = list.reduce((s, c) => s + (c.unread_count || 0), 0);
@@ -83,7 +86,7 @@ const useChatNotifications = () => {
     } catch (e) {
       console.error(e);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (Notification.permission === "default") {

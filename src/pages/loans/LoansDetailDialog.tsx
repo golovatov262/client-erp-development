@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -260,6 +261,7 @@ const LoansDetailDialog = (props: LoansDetailDialogProps) => {
 
         <Tabs defaultValue="schedule">
           <TabsList>
+            <Button variant="outline" size="sm" asChild><Link to={`/office/collections?loan=${detail.id}`}>Взыскание</Link></Button>
             <TabsTrigger value="schedule">График</TabsTrigger>
             <TabsTrigger value="payments">Платежи</TabsTrigger>
             <TabsTrigger value="collateral">Обеспечение</TabsTrigger>

@@ -16,7 +16,7 @@ const fmtDate = (d: string | null) => {
   return new Date(d).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер", client: "Клиент" };
+const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер", lawyer: "Юрист", client: "Клиент" };
 const statusLabels: Record<string, string> = { active: "Активен", blocked: "Заблокирован" };
 
 const roleColor = (role: string) => {
@@ -77,7 +77,7 @@ const AdminUserManagement = (props: AdminUserManagementProps) => {
     );
   };
 
-  const staffUsers = filterUsers(users.filter((u) => u.role === "admin" || u.role === "manager"), staffSearch);
+  const staffUsers = filterUsers(users.filter((u) => u.role === "admin" || u.role === "manager" || u.role === "lawyer"), staffSearch);
   const clientUsers = filterUsers(users.filter((u) => u.role === "client"), clientSearch);
 
   const handleCreate = async () => {
@@ -197,7 +197,7 @@ const AdminUserManagement = (props: AdminUserManagementProps) => {
             <div><Label>Имя</Label><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
             <div><Label>Email</Label><Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
             <div><Label>Телефон</Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></div>
-            <div><Label>Роль</Label><Select value={form.role} onValueChange={v => setForm({ ...form, role: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="admin">Администратор</SelectItem><SelectItem value="manager">Менеджер</SelectItem></SelectContent></Select></div>
+            <div><Label>Роль</Label><Select value={form.role} onValueChange={v => setForm({ ...form, role: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="admin">Администратор</SelectItem><SelectItem value="manager">Менеджер</SelectItem><SelectItem value="lawyer">Юрист</SelectItem></SelectContent></Select></div>
             <div><Label>Пароль</Label><Input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></div>
           </div>
           <DialogFooter><Button onClick={handleCreate} disabled={saving || !form.login || !form.name || !form.password}>Создать</Button></DialogFooter>
@@ -231,7 +231,7 @@ const AdminUserManagement = (props: AdminUserManagementProps) => {
             <div><Label>Email</Label><Input type="email" value={editForm.email} onChange={e => setEditForm({ ...editForm, email: e.target.value })} /></div>
             <div><Label>Телефон</Label><Input value={editForm.phone} onChange={e => setEditForm({ ...editForm, phone: e.target.value })} /></div>
             {editUser?.role !== "client" && (
-              <div><Label>Роль</Label><Select value={editForm.role} onValueChange={v => setEditForm({ ...editForm, role: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="admin">Администратор</SelectItem><SelectItem value="manager">Менеджер</SelectItem></SelectContent></Select></div>
+              <div><Label>Роль</Label><Select value={editForm.role} onValueChange={v => setEditForm({ ...editForm, role: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="admin">Администратор</SelectItem><SelectItem value="manager">Менеджер</SelectItem><SelectItem value="lawyer">Юрист</SelectItem></SelectContent></Select></div>
             )}
             {editUser?.role === "client" && (
               <div><Label>Пайщик</Label><MemberSearch members={members} value={editForm.member_id} onChange={v => setEditForm({ ...editForm, member_id: v })} /></div>

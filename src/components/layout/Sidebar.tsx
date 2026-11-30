@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 const allMenuItems = [
+  { icon: "Scale", label: "Взыскание", path: "/office/collections", roles: ["admin", "manager", "lawyer"] },
   { icon: "LayoutDashboard", label: "Дашборд", path: "/office", roles: ["admin", "manager"] },
   { icon: "Users", label: "Пайщики", path: "/office/members", roles: ["admin", "manager"] },
   { icon: "Landmark", label: "Займы", path: "/office/loans", roles: ["admin", "manager"] },
@@ -18,10 +19,10 @@ const allMenuItems = [
   { icon: "Settings", label: "Администрирование", path: "/office/admin", roles: ["admin"] },
 ];
 
-const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер" };
+const roleLabels: Record<string, string> = { admin: "Администратор", manager: "Менеджер", lawyer: "Юрист" };
 
 const Sidebar = ({ chatUnread = 0 }: { chatUnread?: number }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 768);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();
@@ -36,7 +37,7 @@ const Sidebar = ({ chatUnread = 0 }: { chatUnread?: number }) => {
   return (
     <aside
       className={cn(
-        "h-screen sticky top-0 bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-300 border-r border-sidebar-border",
+        "shrink-0 h-screen sticky top-0 bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-300 border-r border-sidebar-border",
         collapsed ? "w-[72px]" : "w-[260px]"
       )}
     >

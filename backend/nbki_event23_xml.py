@@ -312,6 +312,12 @@ def build_event23_xml(cur, org_id: int, event_id: int, *, _include_related=True,
     check_delivery(cur, org_id, event_id)
     cur.execute('SELECT event_payload,evidence_sha256 FROM nbki_crm_events WHERE id=%s AND org_id=%s', (event_id,org_id))
     lifecycle = cur.fetchone()
+    if lifecycle and lifecycle[0] and lifecycle[0].get('collection_court'):
+        if __package__:
+            from .collection_bki import build as build_court
+        else:
+            from collection_bki import build as build_court
+        return build_court(cur, org_id, event_id, lifecycle, bureau=bureau)
     if lifecycle and lifecycle[0] is not None:
         if __package__:
             from .nbki_lifecycle import build_lifecycle_xml
