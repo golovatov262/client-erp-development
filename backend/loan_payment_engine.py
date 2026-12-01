@@ -302,9 +302,9 @@ def post_loan_payment(cur, loan_id, amount, payment_date, description='', source
             totals['penalty'] += penalty
             remaining -= penalty
     else:
-        # При просрочке текущий период ещё не наступил: сначала закрываем все
-        # просроченные проценты и основной долг, затем остаток идёт досрочно в ОД.
-        allocation_rows = [row for row in rows if row[5] < payment_date] if had_overdue else rows
+        # With arrears, include every installment already due, including today.
+        # Only a future due date is excluded before allocating early principal.
+        allocation_rows = [row for row in rows if row[5] <= payment_date] if had_overdue else rows
         cur.execute("""SELECT MAX(payment_no) FROM loan_schedule WHERE loan_id=%s
             AND status NOT IN ('holiday','holiday_pending')""", (loan_id,))
         final_no = cur.fetchone()[0]

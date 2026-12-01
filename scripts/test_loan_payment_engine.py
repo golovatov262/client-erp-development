@@ -170,6 +170,16 @@ assert cur.fetchone() == ('paid', Decimal('110.00'), 7)
 cur.execute("SELECT status,paid_amount FROM loan_schedule WHERE loan_id=%s AND payment_no=2", (loan,))
 assert cur.fetchone() == ('pending', Decimal('0.00'))
 
+# Arrears must not exclude a scheduled installment due on the payment date.
+for amount, expected in ((220, (20, 200, 0)), (230, (20, 210, 10)), (115, (20, 95, 0))):
+    loan = make_long_loan(cur, f'ARREARS-DUE-TODAY-{amount}')
+    r = post_loan_payment(cur, loan, amount, date(2026, 10, 31), source='bank')
+    assert (r['interest_part'],r['principal_part'],r['early_principal']) == expected, r
+    cur.execute('SELECT paid_amount,status FROM loan_schedule WHERE loan_id=%s AND payment_no=2', (loan,))
+    assert cur.fetchone() == ((Decimal('110'), 'paid') if amount>=220 else (Decimal('10'), 'partial'))
+    cur.execute('SELECT paid_amount FROM loan_schedule WHERE loan_id=%s AND payment_no=3', (loan,))
+    assert cur.fetchone()[0] == 0
+
 # Обычная переплата не меняет проценты периода независимо от размера/источника.
 for source in ('bank', 'manual'):
     for amount in (Decimal('110.01'), Decimal('280.00')):
