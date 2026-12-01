@@ -198,20 +198,21 @@ class Integration(unittest.TestCase):
         )
 
     def test_full_workflow_and_authorization(self):
-        self.assertEqual(self.call("list", self.lawyer, method="GET")["cases"], [])
-        self.call("access", user_id=2, org_ids=[2])
-        c = self.call("create", self.lawyer, loan_id=1)
+        for staff in (self.admin, self.manager, self.lawyer):
+            workspace = self.call("list", staff, method="GET", loan_id=2)
+            self.assertEqual(len(workspace["cases"]), 2)
+            self.assertTrue(workspace["can_edit"])
+            self.assertIn(3, [u["id"] for u in workspace["users"]])
+        for method in ("GET", "POST"):
+            with self.assertRaises(PermissionError):
+                self.call("list", {"role": "client", "user_id": 3}, method=method)
+        c = self.call("create", self.manager, loan_id=1)
         cid = c["id"]
         self.assertEqual(self.call("create", self.lawyer, loan_id=1)["id"], cid)
-        with self.assertRaises(PermissionError):
-            self.call("create", self.lawyer, loan_id=2)
-        self.conn.rollback()
-        with self.assertRaises(PermissionError):
-            self.call("update", self.manager, case_id=cid)
-        self.conn.rollback()
+        self.call("create", self.lawyer, loan_id=2)
         self.call(
             "record",
-            self.lawyer,
+            self.manager,
             case_id=cid,
             kind="promise",
             title="Обещание",
@@ -280,7 +281,7 @@ class Integration(unittest.TestCase):
         self.assertTrue(base64.b64decode(file["content_base64"]).startswith(b"PK"))
         self.call(
             "record",
-            self.lawyer,
+            self.manager,
             case_id=cid,
             kind="execution",
             title="Возврат",
@@ -302,11 +303,12 @@ class Integration(unittest.TestCase):
         before = d["version"]
         self.call(
             "update",
+            self.manager,
             case_id=cid,
             version=before,
             stage="execution",
             priority="high",
-            owner_id=2,
+            owner_id=3,
             next_action="Запрос приставу",
             next_date="2026-12-01",
         )
@@ -321,7 +323,7 @@ class Integration(unittest.TestCase):
         self.conn.rollback()
         self.assertEqual(len(self.call("list", method="GET", loan_id=2)["cases"]), 2)
         self.assertEqual(
-            len(self.call("list", self.lawyer, method="GET", loan_id=2)["cases"]), 1
+            len(self.call("list", self.lawyer, method="GET", loan_id=2)["cases"]), 2
         )
         self.cur.execute(
             "INSERT INTO loan_bki_fields(loan_id,org_id,loan_uid) VALUES(1,2,'12345678-1234-1234-a234-123456789012-1') ON CONFLICT(loan_id) DO UPDATE SET loan_uid=EXCLUDED.loan_uid"
@@ -339,7 +341,7 @@ class Integration(unittest.TestCase):
         }
         self.call(
             "record",
-            self.lawyer,
+            self.manager,
             case_id=cid,
             kind="court",
             title="Суд",

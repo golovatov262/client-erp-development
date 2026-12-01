@@ -270,7 +270,7 @@ function FormFields({
 }
 
 export default function Collections() {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const [workspace, setWorkspace] = useState<Row>({
@@ -278,7 +278,6 @@ export default function Collections() {
     tasks: [],
     organizations: [],
     users: [],
-    access: [],
   });
   const [detail, setDetail] = useState<Row | null>(null);
   const [loading, setLoading] = useState(true);
@@ -293,7 +292,7 @@ export default function Collections() {
   const [upload, setUpload] = useState<File | null>(null);
   const caseId = params.get("case");
   const loanId = params.get("loan");
-  const canEdit = user?.role === "admin" || user?.role === "lawyer";
+  const canEdit = !!workspace.can_edit;
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -419,7 +418,6 @@ export default function Collections() {
         version: detail?.bankruptcy?.version || 0,
       });
     else if (modal === "bki") await act({ action: "court_bki", ...form });
-    else if (modal === "access") await act({ action: "access", ...form });
     else await act({ action: modal, ...form });
   };
   const filtered = workspace.cases.filter(
@@ -554,16 +552,6 @@ export default function Collections() {
           {detail ? (
             <Button variant="outline" onClick={() => setParams({})}>
               Все дела
-            </Button>
-          ) : isAdmin ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setForm({ user_id: "", org_ids: [] });
-                setModal("access");
-              }}
-            >
-              Доступ юриста
             </Button>
           ) : null}
           <Button variant="outline" disabled={loading} onClick={refresh}>
@@ -1380,11 +1368,7 @@ export default function Collections() {
             </table>
             {!filtered.length && (
               <div className="p-10 text-center text-muted-foreground">
-                Дела не найдены
-                {user?.role === "lawyer"
-                  ? " — проверьте назначение организаций у администратора"
-                  : ""}
-                .
+                Дела не найдены.
               </div>
             )}
           </div>
@@ -1406,7 +1390,6 @@ export default function Collections() {
                     upload: "Загрузить документ",
                     generate: "Сформировать проект документа",
                     bki: "Судебное событие БКИ",
-                    access: "Доступ юриста к организациям",
                   } as Row
                 )[modal]
               }
@@ -1453,54 +1436,6 @@ export default function Collections() {
                     detail={detail || undefined}
                   />
                 </div>
-              </>
-            ) : modal === "access" ? (
-              <>
-                <Label>Пользователь с ролью «Юрист»</Label>
-                <select
-                  className={selectClass}
-                  value={form.user_id}
-                  onChange={(e) =>
-                    setForm({
-                      user_id: e.target.value,
-                      org_ids: workspace.access
-                        .filter(
-                          (a: Row) => String(a.user_id) === e.target.value,
-                        )
-                        .map((a: Row) => a.org_id),
-                    })
-                  }
-                >
-                  <option value="">Выберите юриста</option>
-                  {workspace.users
-                    .filter((u: Row) => u.role === "lawyer")
-                    .map((u: Row) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                </select>
-                <p className="text-sm text-muted-foreground">
-                  Создать пользователя можно в администрировании. Доступ по
-                  умолчанию закрыт.
-                </p>
-                {workspace.organizations.map((o: Row) => (
-                  <label className="flex gap-2 text-sm" key={o.id}>
-                    <input
-                      type="checkbox"
-                      checked={(form.org_ids || []).includes(o.id)}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          org_ids: e.target.checked
-                            ? [...form.org_ids, o.id]
-                            : form.org_ids.filter((x: number) => x !== o.id),
-                        })
-                      }
-                    />
-                    {o.name}
-                  </label>
-                ))}
               </>
             ) : (
               <>

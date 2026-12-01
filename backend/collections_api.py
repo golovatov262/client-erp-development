@@ -99,13 +99,7 @@ def audit(cur, staff, case_id, action, before=None, after=None):
 
 
 def allowed(cur, staff, org_id):
-    if staff["role"] in ("admin", "manager"):
-        return True
-    cur.execute(
-        "SELECT 1 FROM collection_access WHERE user_id=%s AND org_id=%s",
-        (staff["user_id"], org_id),
-    )
-    return bool(cur.fetchone())
+    return staff["role"] in ("admin", "manager", "lawyer")
 
 
 def case(cur, staff, case_id, lock=False):
@@ -252,8 +246,6 @@ def validate_record(cur, c, kind, status, data, staff):
                 last = d
             require(data, "accounting_basis")
     if kind == "writeoff" and status == "approved":
-        if staff["role"] != "admin":
-            raise PermissionError("Решение о списании подтверждает администратор")
         require(data, "basis", "document_id", "scope", "accounting_reference")
         # This records approval only; accounting must have its own independently verified operation.
         require(data, "accounting_verified")
@@ -394,11 +386,6 @@ def record_tasks(cur, c, r, staff):
 
 
 def portfolio(cur, staff, target_loan=None):
-    restrict = (
-        ""
-        if staff["role"] in ("admin", "manager")
-        else " AND l.org_id IN (SELECT org_id FROM collection_access WHERE user_id=%s)"
-    )
     result = rows(
         cur,
         """SELECT c.*, l.id AS loan_id,l.org_id,l.contract_no,l.balance,l.status AS loan_status,
@@ -408,13 +395,8 @@ def portfolio(cur, staff, target_loan=None):
         LEFT JOIN collection_cases c ON c.loan_id=l.id LEFT JOIN users u ON u.id=c.owner_id
         LEFT JOIN collection_bankruptcies b ON b.member_id=l.member_id
         WHERE (c.id IS NOT NULL OR l.status IN ('active','overdue') OR l.id=%s)"""
-        + restrict
         + " ORDER BY c.updated_at DESC NULLS LAST,l.id",
-        (
-            (int(target_loan or 0),)
-            if not restrict
-            else (int(target_loan or 0), staff["user_id"])
-        ),
+        (int(target_loan or 0),),
     )
     if not result:
         return []
@@ -509,8 +491,6 @@ def handle(method, params, body, staff, cur, conn):
     action = params.get("action") if method == "GET" else body.get("action")
     if method not in ("GET", "POST"):
         raise ValueError("Метод не поддерживается")
-    if method == "POST" and staff["role"] == "manager":
-        raise PermissionError("Изменять дела может юрист или администратор")
     if action == "list" and method == "GET":
         portfolio_rows = portfolio(cur, staff, params.get("loan_id"))
         ids = [r["id"] for r in portfolio_rows if r.get("id")]
@@ -529,7 +509,7 @@ def handle(method, params, body, staff, cur, conn):
         orgs = [o for o in orgs if allowed(cur, staff, o["id"])]
         users = rows(
             cur,
-            "SELECT id,name,role FROM users WHERE role IN ('lawyer','admin') AND status='active' ORDER BY name",
+            "SELECT id,name,role FROM users WHERE role IN ('admin','manager','lawyer') AND status='active' ORDER BY name",
         )
         return clean(
             {
@@ -537,31 +517,9 @@ def handle(method, params, body, staff, cur, conn):
                 "tasks": tasks,
                 "organizations": orgs,
                 "users": users,
-                "can_edit": staff["role"] != "manager",
-                "access": (
-                    rows(cur, "SELECT * FROM collection_access")
-                    if staff["role"] == "admin"
-                    else []
-                ),
+                "can_edit": True,
             }
         )
-    if action == "access" and method == "POST":
-        if staff["role"] != "admin":
-            raise PermissionError("Только администратор")
-        uid = int(body["user_id"])
-        orgs = list(set(map(int, body.get("org_ids", []))))
-        user = one(cur, "SELECT id FROM users WHERE id=%s AND role='lawyer'", (uid,))
-        if not user:
-            raise ValueError("Выберите пользователя с ролью юриста")
-        before = rows(
-            cur, "SELECT org_id FROM collection_access WHERE user_id=%s", (uid,)
-        )
-        cur.execute("DELETE FROM collection_access WHERE user_id=%s", (uid,))
-        for org in orgs:
-            cur.execute("INSERT INTO collection_access VALUES(%s,%s)", (uid, org))
-        audit(cur, staff, None, "access", before, {"user_id": uid, "org_ids": orgs})
-        conn.commit()
-        return {"success": True}
     if action == "create" and method == "POST":
         loan = one(
             cur,
@@ -644,16 +602,11 @@ def handle(method, params, body, staff, cur, conn):
         if owner:
             valid = one(
                 cur,
-                "SELECT id,role FROM users WHERE id=%s AND role IN ('admin','lawyer') AND status='active'",
+                "SELECT id,role FROM users WHERE id=%s AND role IN ('admin','manager','lawyer') AND status='active'",
                 (int(owner),),
             )
-            if not valid or (
-                valid["role"] == "lawyer"
-                and not allowed(
-                    cur, {"role": "lawyer", "user_id": int(owner)}, c["org_id"]
-                )
-            ):
-                raise ValueError("Ответственный не имеет доступа к организации")
+            if not valid:
+                raise ValueError("Ответственным может быть активный сотрудник CRM")
         cur.execute(
             """UPDATE collection_cases SET stage=%s,priority=%s,owner_id=%s,next_action=%s,next_date=%s,
             close_basis=%s,version=version+1,updated_at=now() WHERE id=%s""",

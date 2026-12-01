@@ -38,8 +38,7 @@ def run(cur):
         if not r["id"] and r["overdue_days"] > 0:
             owners = rows(
                 cur,
-                "SELECT a.user_id FROM collection_access a JOIN users u ON u.id=a.user_id WHERE a.org_id=%s AND u.role='lawyer' AND u.status='active'",
-                (r["org_id"],),
+                "SELECT id AS user_id FROM users WHERE role IN ('admin','manager','lawyer') AND status='active'",
             )
             owner = owners[0]["user_id"] if len(owners) == 1 else None
             cur.execute(
