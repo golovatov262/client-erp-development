@@ -270,7 +270,7 @@ function FormFields({
 }
 
 export default function Collections() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const [workspace, setWorkspace] = useState<Row>({
