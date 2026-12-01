@@ -548,7 +548,18 @@ export default function Collections() {
               : "Сроки, судебная работа и исполнение обязательств"}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <a
+              href="/help/collections.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="BookOpen" size={16} className="mr-2" />
+              Инструкция
+              <Icon name="ExternalLink" size={14} className="ml-2" />
+            </a>
+          </Button>
           {detail ? (
             <Button variant="outline" onClick={() => setParams({})}>
               Все дела

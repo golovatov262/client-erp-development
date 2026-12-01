@@ -25,3 +25,11 @@
 - Report accrued debt together with an actual posted CRM payment, at a contractual payment due date, on new arrears (including the over-90-day indicator transition), and at least once in 31 calendar days for continuing obligations.
 - Keep aggregated accrual and the payment/due event as separate 2.3 groups and include the pending pair in the same XML. Keep their real timestamps; distinguish receipt outcomes without invented seconds.
 - Preserve existing prepared/exported files and initial snapshots authorized when the archive is unavailable. Payment and lifecycle accounting validations remain mandatory.
+
+# Collections user documentation (confirmed 2026-12-01)
+
+- Whenever collections functionality, permissions, fields, buttons, statuses or workflows change, update the user instruction in the same change and deploy it with the module.
+- The canonical user instruction is `public/downloads/collections-user-guide.docx`. Keep it complete, user-facing, and consistent with the actual interface; update its revision date when content changes.
+- Generate `public/help/collections.html` from that Word file with `python3 scripts/build_collections_guide.py` (also runs before frontend builds). Never edit generated instruction content directly. Commit both versions; ensure the deployed web page and Word download match.
+- Preserve the instruction link at the top of Collections and its new-tab behavior. Verify the table of contents, section anchors, mobile navigation and Word download when changing documentation.
+- Keep implementation and operational details in `docs/collections.md`; distinguish implemented automation from manual steps in the user instruction.
