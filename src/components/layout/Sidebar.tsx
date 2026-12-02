@@ -5,12 +5,11 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 const allMenuItems = [
-  { icon: "Scale", label: "Взыскание", path: "/office/collections", roles: ["admin", "manager", "lawyer"] },
   { icon: "LayoutDashboard", label: "Дашборд", path: "/office", roles: ["admin", "manager"] },
   { icon: "Users", label: "Пайщики", path: "/office/members", roles: ["admin", "manager"] },
   { icon: "Landmark", label: "Займы", path: "/office/loans", roles: ["admin", "manager"] },
   { icon: "PiggyBank", label: "Сбережения", path: "/office/savings", roles: ["admin", "manager"] },
-  { icon: "Wallet", label: "Паевые счета", path: "/office/shares", roles: ["admin", "manager"] },
+  { icon: "Scale", label: "Взыскание", path: "/office/collections", roles: ["admin", "manager", "lawyer"] },
   { icon: "BarChart3", label: "Отчётность", path: "/office/reports", roles: ["admin", "manager"] },
   { icon: "MessageCircle", label: "Чаты", path: "/office/chats", roles: ["admin", "manager"] },
   { icon: "Building2", label: "Банк", path: "/office/bank", roles: ["admin", "manager"] },
