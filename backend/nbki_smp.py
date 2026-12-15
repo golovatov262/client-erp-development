@@ -220,7 +220,24 @@ def preview_smp_from_posting_snapshot(evidence: dict, expected_sha256: str,
             result['issues'].append(f"Некорректные данные строки графика {row.get('id')}")
 
     eligible.sort(key=lambda row: row[0])
-    if not eligible or eligible[-1][0] != end_date:
+    # Early payoff closes the loan on the accounting day while retaining paid
+    # schedule rows at their original due dates. No future scheduled claim is
+    # left; retain any separately assessed penalty rather than inventing a
+    # replacement schedule or treating every closed loan as debt-free.
+    settled_early = (
+        loan.get('status') == 'closed' and end_date == event_date
+        and loan.get('balance') is not None
+        and money(loan['balance']) == ZERO and bool(eligible)
+        and all(principal == ZERO and interest == ZERO
+                for _, principal, interest in eligible)
+        and crm_debt.get('term_principal') is not None
+        and money(crm_debt['term_principal']) == ZERO
+        and crm_debt.get('overdue_principal') is not None
+        and money(crm_debt['overdue_principal']) == ZERO
+        and crm_debt.get('overdue_interest') is not None
+        and money(crm_debt['overdue_interest']) == ZERO
+    )
+    if not eligible or (eligible[-1][0] != end_date and not settled_early):
         result['issues'].append('Последняя строка снимка не совпадает со сроком договора')
     if result['issues']:
         result['status'] = 'review'

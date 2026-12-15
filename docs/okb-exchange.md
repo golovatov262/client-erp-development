@@ -81,3 +81,27 @@ all 22 accepted events are refused by the delivery gate. Queue for 2026-10-30
 contains exactly event 30 ready for retry. Operator selects that date range and
 prepares a new package through the ordinary send action; no status resets or
 receipt deletion. The corrected XML passes the changed-rejected-event gate.
+
+## November posting reconciliation (2026-12-15)
+
+`scripts/repair_okb_december_blockers.py` defaults to a rolled-back rehearsal.
+It requires unchanged original hashes and untransmitted target events in both
+bureaus, locks loans/payments/events, and archives original accounting evidence
+in `loan_payment_correction_audit` plus lifecycle payload revisions.
+
+- Loan 110/payment 3069: owner's authorized 5.01 RUB historical penalty catch-up
+  reconciles 209.63 assessed with 214.64 already paid, using the prior recorded
+  reconciliation decision. Payment amounts do not change.
+- Loan 19/payment 3088: replace inconsistent operator-entered occurrence time
+  with the actual recorded CRM snapshot capture timestamp (30 November), retain
+  the 27 November accounting date, and replay pre-payment accrual evidence.
+- Loan 96/payment 3147: reconcile the subsequent posting with the audited
+  1 December edit of October payment 2654. Principal balances increase 723.76
+  in the revised November evidence; the live payment ledger stays unchanged.
+
+Same-day early payoff may retain paid schedule rows at their original dates.
+The SMP serializer accepts this only for a closed zero-principal loan, on the
+closing accounting day, with zero remaining scheduled principal/interest and
+zero overdue principal/interest. Residual penalty remains in the calculation.
+This does not waive penalty, alter due dates, or relax validation for unpaid rows.
+Previously prepared files and bureau receipt outcomes remain unchanged.

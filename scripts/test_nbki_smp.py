@@ -24,6 +24,44 @@ class Cursor:
 
 
 class SmpTest(unittest.TestCase):
+    def payoff_snapshot(self):
+        evidence = {'loan_id': 1, 'payment_id': 2, 'payment_date': '2026-11-27',
+                    'after': {'loan': {'end_date': '2026-11-27', 'status': 'closed', 'balance': '0'},
+                              'schedule': [{'id': 1, 'payment_date': '2026-11-30',
+                                            'status': 'paid', 'payment_amount': '110',
+                                            'principal_amount': '100', 'interest_amount': '10',
+                                            'paid_amount': '110', 'covered_total_v2': '110',
+                                            'covered_principal_v2': '100', 'covered_interest_v2': '10'}]}}
+        debt = {'term_principal': '0', 'overdue_principal': '0', 'overdue_interest': '0',
+                'penalty_candidate': {'remaining': '31.47'}}
+        return evidence, debt
+
+    def payoff_result(self, evidence, debt):
+        sha = hashlib.sha256(json.dumps(evidence, sort_keys=True, ensure_ascii=False,
+                                       separators=(',', ':')).encode()).hexdigest()
+        return preview_smp_from_posting_snapshot(evidence, sha, 1, 2, date(2026, 11, 27), debt)
+
+    def test_early_payoff_keeps_original_paid_due_date_and_residual_penalty(self):
+        evidence, debt = self.payoff_snapshot()
+        result = self.payoff_result(evidence, debt)
+        self.assertEqual(result['status'], 'candidate_from_posting_snapshot_schedule')
+        self.assertEqual(result['value_without_penalty_uncapped'], 0)
+        self.assertEqual(result['value_with_penalty_uncapped'], 32)
+        self.assertEqual(result['remaining_schedule_payments'], '0.00')
+
+    def test_closed_flag_does_not_hide_outstanding_schedule_or_debt(self):
+        for change in ('balance', 'unpaid_row', 'overdue', 'missing_balance', 'active'):
+            with self.subTest(change=change):
+                evidence, debt = self.payoff_snapshot()
+                if change == 'balance': evidence['after']['loan']['balance'] = '1'
+                if change == 'missing_balance': del evidence['after']['loan']['balance']
+                if change == 'active': evidence['after']['loan']['status'] = 'active'
+                if change == 'overdue': debt['overdue_interest'] = '1'
+                if change == 'unpaid_row':
+                    r = evidence['after']['schedule'][0]
+                    r.update(paid_amount='109', covered_total_v2='109', covered_principal_v2='99')
+                self.assertEqual(self.payoff_result(evidence, debt)['status'], 'review')
+
     def test_months_follow_cbr_calendar_formula(self):
         self.assertEqual(remaining_months(date(2026, 10, 26), date(2030, 5, 31)), 44)
         self.assertEqual(remaining_months(date(2026, 10, 31), date(2026, 11, 30)), 1)
