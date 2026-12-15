@@ -195,6 +195,12 @@ def post_loan_payment(cur, loan_id, amount, payment_date, description='', source
     if not loan:
         raise ValueError('Договор займа не найден')
     old_balance, loan_status, annual_rate = money(loan[0]), loan[1], Decimal(str(loan[2]))
+    cur.execute('SELECT fixed_payment,include_current_month,early_strategy FROM loan_payment_allocation_policies WHERE loan_id=%s', (loan_id,))
+    individual_policy = cur.fetchone()
+    include_current_month = bool(individual_policy and individual_policy[1])
+    if individual_policy:
+        early_strategy = individual_policy[2]
+        cur.execute('UPDATE loans SET monthly_payment=%s WHERE id=%s', (individual_policy[0], loan_id))
     if loan_status == 'closed' or old_balance <= EPS:
         raise ValueError('Договор займа закрыт')
     if __package__:
@@ -304,7 +310,7 @@ def post_loan_payment(cur, loan_id, amount, payment_date, description='', source
     else:
         # With arrears, include every installment already due, including today.
         # Only a future due date is excluded before allocating early principal.
-        allocation_rows = [row for row in rows if row[5] <= payment_date] if had_overdue else rows
+        allocation_rows = [row for row in rows if row[5] <= payment_date] if had_overdue and not include_current_month else rows
         cur.execute("""SELECT MAX(payment_no) FROM loan_schedule WHERE loan_id=%s
             AND status NOT IN ('holiday','holiday_pending')""", (loan_id,))
         final_no = cur.fetchone()[0]

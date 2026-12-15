@@ -253,6 +253,19 @@ for strategy in ('reduce_payment', 'reduce_term'):
             assert result[field] == preview[field], (field, result, preview)
         assert (result['new_balance'] == 0) == full
 
+# An individual policy includes the current month despite earlier arrears and
+# preserves the fixed installment for later automatic payments.
+loan = make_long_loan(cur, 'individual-fixed-current')
+cur.execute("INSERT INTO loan_payment_allocation_policies(loan_id,fixed_payment,reason) VALUES(%s,110,'test')", (loan,))
+r = post_loan_payment(cur, loan, 250, date(2026,10,20), source='bank', source_ref='test-individual-fixed')
+assert r['interest_part'] == 20 and r['principal_part'] == 230 and r['early_principal'] == 30, r
+cur.execute("SELECT count(*) FROM loan_schedule WHERE loan_id=%s AND payment_no<=2 AND status='paid'", (loan,))
+assert cur.fetchone()[0] == 2
+cur.execute("SELECT monthly_payment FROM loans WHERE id=%s", (loan,))
+assert cur.fetchone()[0] == Decimal('110')
+cur.execute("SELECT payment_amount FROM loan_schedule WHERE loan_id=%s AND payment_no=3", (loan,))
+assert cur.fetchone()[0] == Decimal('110')
+
 conn.rollback()
 conn.close()
 print('OK: unified loan payment engine scenarios passed')
