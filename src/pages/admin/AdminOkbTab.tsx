@@ -1,3 +1,4 @@
+import BkiPeriodCoverage, {periodDate} from './BkiPeriodCoverage';
 import {useEffect,useRef,useState} from 'react';
 import api,{humanizeError,OkbConfig,OkbEvents,OkbStatus} from '@/lib/api';
 import {Button} from '@/components/ui/button';
@@ -26,6 +27,10 @@ export default function AdminOkbTab({activeView,onViewChange,hideNavigation=fals
   <div className="flex justify-between gap-3"><div><h2 className="text-lg font-semibold">ОКБ · Обмен кредитной информацией</h2><p className="text-sm text-muted-foreground">Отдельная очередь ОКБ. Принятие в НБКИ не заменяет принятие в ОКБ.</p></div><Button variant="outline" onClick={()=>void run(async()=>{await refresh();if(events)await load();})}>Обновить</Button></div>
   {!hideNavigation&&<nav aria-label="Разделы ОКБ" className="flex flex-wrap gap-1 border-b pb-3">{[['operations','Текущая работа'],['history','История'],['settings','Настройки']].map(([key,label])=><Button key={key} variant={view===key?'default':'ghost'} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</Button>)}</nav>}
   {error&&<div role="alert" className="text-sm text-destructive whitespace-pre-wrap">{error}</div>}{message&&<p role="status" className="text-sm">{message}</p>}
+  {view!=='settings'&&<BkiPeriodCoverage data={state?.coverage} onPeriod={(start,end)=>{
+   setFrom(start);setTo(end);setView('operations');
+   void run(async()=>{setEvents(await api.okb.events(start,end));});
+  }}/>}
   {view==='operations'&&<>
    <Card><CardHeader><CardTitle className="text-base">1. Проверить события за период</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
     <p className="text-muted-foreground">Выберите период, который нужно передать в ОКБ. События берутся из операций CRM; подтверждённые ОКБ и уже включённые в пакет повторно не отправляются. История ранее отправленных вне CRM файлов ОКБ пока не учтена — не выбирайте такой период без сверки.</p>
@@ -47,6 +52,7 @@ export default function AdminOkbTab({activeView,onViewChange,hideNavigation=fals
   {view!=='settings'&&<Card><CardHeader><CardTitle className="text-base">{view==='history'?'Пакеты и результаты ОКБ':'Пакеты в работе'}</CardTitle></CardHeader><CardContent className="space-y-4 text-sm">
    {state&&!packages.length&&<p className="text-muted-foreground">{view==='history'?'Пакетов ОКБ пока нет.':'Незавершённых пакетов нет. Результаты принятых файлов — в истории.'}</p>}
    {packages.map(p=><div key={p.id} className="border-b pb-4 space-y-2"><div className="font-medium break-all">№{p.id} · {p.file_name}</div><div>{labels[p.status]||p.status} · событий: {p.events_count}</div>
+    <p>Даты событий в файле: {periodDate(p.period_from)} — {periodDate(p.period_to)} (МСК)</p>
     {p.status==='completed'&&<p>Принято: {p.accepted}. Отклонено: {p.rejected}.</p>}{p.error&&<p className="text-destructive">{p.error}</p>}
     {p.receipts?.map((r,i)=><div key={i}>Извещение №{r.kind}: {r.status==='accepted'?'все события приняты':r.status==='received'?'файл получен':r.status==='partial'?'частичное принятие':'отказ'}{r.errors.map((e,j)=><p key={j} className="text-destructive">{e.order_num&&`Событие ${e.order_num}: `}{e.field_name} {e.error_message}</p>)}{r.warnings?.map((w,j)=><p key={`warning-${j}`} className="text-amber-700">Предупреждение: {Object.values(w).filter(Boolean).join(' · ')}</p>)}</div>)}
     <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void download(p.id,true)}>Исходный XML</Button>{!['queued','processing'].includes(p.status)&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void download(p.id,false)}>Защищённый файл</Button>}{['queued','failed'].includes(p.status)&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>void run(async()=>{await api.okb.action('cancel',{id:p.id});await load();})}>Отменить пакет</Button>}</div>

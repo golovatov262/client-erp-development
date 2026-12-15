@@ -94,13 +94,17 @@ def admin(cur,conn,org,method,body,actor):
         config=settings(cur,org)
         with conn.cursor(cursor_factory=RealDictCursor) as q:
             q.execute('''SELECT p.id,p.file_name,p.status,p.error,p.created_at,p.receipt_stage,
+                (SELECT min((e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date) FROM okb_package_events pe JOIN nbki_crm_events e ON e.id=pe.event_id WHERE pe.package_id=p.id AND e.org_id=p.org_id) AS period_from,
+                (SELECT max((e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date) FROM okb_package_events pe JOIN nbki_crm_events e ON e.id=pe.event_id WHERE pe.package_id=p.id AND e.org_id=p.org_id) AS period_to,
                 (SELECT count(*) FROM okb_package_events WHERE package_id=p.id) AS events_count,
                 (SELECT count(*) FROM okb_package_events WHERE package_id=p.id AND status='accepted') AS accepted,
                 (SELECT count(*) FROM okb_package_events WHERE package_id=p.id AND status='rejected') AS rejected,
                 (SELECT jsonb_agg(result ORDER BY id) FROM okb_receipts WHERE package_id=p.id) AS receipts
                 FROM okb_packages p WHERE org_id=%s ORDER BY p.id DESC LIMIT 50''',(org,));packages=q.fetchall()
             q.execute('SELECT id,active,last_seen_at,diagnostic FROM okb_agents WHERE org_id=%s ORDER BY id DESC',(org,));agents=q.fetchall()
-        return serial(dict(config=config,packages=packages,agents=agents))
+        if __package__: from .bki_period_coverage import coverage
+        else: from bki_period_coverage import coverage
+        return serial(dict(config=config,packages=packages,agents=agents,coverage=coverage(cur,org,'okb')))
     if method!='POST':raise ValueError('Неверный метод')
     if action=='settings':
         old=settings(cur,org);config=validate_settings(body,old)

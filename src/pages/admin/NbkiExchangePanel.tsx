@@ -1,3 +1,4 @@
+import BkiPeriodCoverage, {periodDate} from './BkiPeriodCoverage';
 import { useEffect, useRef, useState } from 'react';
 import api, { createNbkiApi, humanizeError, NbkiExchangeConfig, NbkiExchangeStatus } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,7 @@ const encode = async (file:File) => {
   return btoa(text);
 };
 export type NbkiView = 'operations' | 'history' | 'settings';
-export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPending,onSettings}:{orgId:number;eventIds:number[];onChange:()=>void;view:NbkiView;periodPending:boolean;onSettings:()=>void}) {
+export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPending,onSettings,onPeriod}:{orgId:number;eventIds:number[];onChange:()=>void;view:NbkiView;periodPending:boolean;onSettings:()=>void;onPeriod:(from:string,to:string)=>void}) {
   const nbki = createNbkiApi(orgId);
   const [state,setState]=useState<NbkiExchangeStatus|null>(null);
   const [config,setConfig]=useState<NbkiExchangeConfig>({});
@@ -69,6 +70,7 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
   return <Card>
     <CardHeader><CardTitle className="text-base">{view==='settings'?'Настройки обмена':view==='history'?'Пакеты и результаты НБКИ':'2. Отправить готовые события'}</CardTitle></CardHeader>
     <CardContent className="space-y-4 text-sm">
+      {view!=='settings'&&<BkiPeriodCoverage data={state?.coverage} onPeriod={onPeriod}/>}
       <p hidden={view!=='settings'}>XML подписывается на вашем Windows-ПК, помещается в ZIP и шифруется сертификатом НБКИ. Закрытый ключ остаётся в реестре Windows. Для фонового обмена ПК должен быть включён, а пользователь — вошедшим в Windows.</p>
       {error&&<div role="alert" className="text-destructive whitespace-pre-wrap">{error}</div>}
       {message&&<div role="status">{message}</div>}
@@ -154,6 +156,8 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
         return <div key={p.id!=null?`package-${p.id}`:`file-${p.source_file_id}`} className="border-b pb-4 space-y-2">
         <div className="font-medium break-all">{p.id!=null?`№${p.id}`:'Архивный файл'} · {p.file_name}</div>
         <div>{completed?'Обработка завершена':labels[p.status]||p.status} · событий: {p.events_count??p.event_ids.length}</div>
+        <p>Даты событий в файле: {periodDate(p.period_from)} — {periodDate(p.period_to)} (МСК)</p>
+        {p.confirmed_period_end&&<p>Оператор подтвердил период по {periodDate(p.confirmed_period_end)}.</p>}
         <div className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString('ru-RU')}</div>
         {p.accepted!=null&&p.rejected!=null&&<p>Принято: {p.accepted}. Отклонено: {p.rejected}.</p>}
         {p.acceptance_basis&&<p>Принятие подтверждено оператором, без итоговой квитанции.</p>}

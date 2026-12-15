@@ -147,11 +147,14 @@ def exchange_history(cur, org, packages):
         from nbki_import import parse_receipt_zip, source_profile
     source_id = source_profile(cur, org)['source_id']
     cur.execute("""SELECT id,reg_number,document_time,events_count,events_accepted,
-        events_rejected,receipt_status,receipt_signature_verified,acceptance_basis
+        events_rejected,receipt_status,receipt_signature_verified,acceptance_basis,
+        (SELECT min((e.event_time AT TIME ZONE 'Europe/Moscow')::date) FROM nbki_file_events e WHERE e.source_file_id=nbki_source_files.id),
+        (SELECT max((e.event_time AT TIME ZONE 'Europe/Moscow')::date) FROM nbki_file_events e WHERE e.source_file_id=nbki_source_files.id),
+        confirmed_period_end
         FROM nbki_source_files WHERE org_id=%s AND archived_at IS NULL
         ORDER BY document_time DESC,id DESC""", (org,))
     files = [dict(zip(('source_file_id','reg_number','created_at','events_count','accepted',
-                      'rejected','receipt_status','signature_verified','acceptance_basis'), r))
+                      'rejected','receipt_status','signature_verified','acceptance_basis','period_from','period_to','confirmed_period_end'), r))
              for r in cur.fetchall()]
     cur.execute("""SELECT u.source_file_id,u.payload FROM nbki_receipt_uploads u
         JOIN nbki_source_files f ON f.id=u.source_file_id
@@ -193,12 +196,18 @@ def admin(cur, conn, org, method, body, actor):
         config = settings(cur,org)
         with conn.cursor(cursor_factory=RealDictCursor) as q:
             q.execute('''SELECT id,file_name,reg_number,event_ids,status,error,encrypted_name,
-                created_at,updated_at FROM nbki_exchange_packages WHERE org_id=%s ORDER BY id DESC LIMIT 50''',(org,))
+                created_at,updated_at,
+                (SELECT min((e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date) FROM nbki_crm_events e WHERE e.org_id=p.org_id AND e.id=ANY(p.event_ids)) AS period_from,
+                (SELECT max((e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date) FROM nbki_crm_events e WHERE e.org_id=p.org_id AND e.id=ANY(p.event_ids)) AS period_to
+                FROM nbki_exchange_packages p WHERE org_id=%s ORDER BY id DESC LIMIT 50''',(org,))
             packages = [dict(r) for r in q.fetchall()]
             q.execute('SELECT id,name,active,last_seen_at,diagnostic FROM nbki_exchange_agents WHERE org_id=%s ORDER BY id DESC',(org,))
             agents = [dict(r) for r in q.fetchall()]
         history = exchange_history(cur, org, packages)
-        return json.loads(json.dumps({'config':config,'packages':packages,'history':history,'agents':agents},default=str))
+        if __package__: from .bki_period_coverage import coverage
+        else: from bki_period_coverage import coverage
+        return json.loads(json.dumps({'config':config,'packages':packages,'history':history,'agents':agents,
+                                      'coverage':coverage(cur,org,'nbki')},default=str))
     if method != 'POST':
         raise ValueError('Неверный метод запроса')
     if action == 'exchange_settings':

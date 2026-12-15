@@ -62,12 +62,12 @@ const AdminNbkiTab = ({orgId = 2, orgName = "Эксперт Финанс", activ
   const [uploadVersion, setUploadVersion] = useState(0);
   const [importResult, setImportResult] = useState<NbkiImportResult | null>(null);
 
-  const refresh = async () => {
+  const refresh = async (preservePeriod = false) => {
     setError("");
     try {
       const [nextSummary, events] = await Promise.all([
         nbki.summary(),
-        nbki.crmEvents(),
+        nbki.crmEvents(preservePeriod ? loadedEventPeriod.from : undefined, preservePeriod ? loadedEventPeriod.to : undefined),
       ]);
       setSummary(nextSummary);
       setCrmEvents(events);
@@ -223,7 +223,11 @@ const AdminNbkiTab = ({orgId = 2, orgName = "Эксперт Финанс", activ
       </Card>
 
       </div>
-      <NbkiExchangePanel orgId={orgId} view={view} periodPending={periodPending} onSettings={()=>setView('settings')} eventIds={(crmEvents?.rows||[]).filter(e=>e.readiness.can_generate_xml).map(e=>e.id)} onChange={()=>void refresh()} />
+      <NbkiExchangePanel orgId={orgId} view={view} periodPending={periodPending} onSettings={()=>setView('settings')} onPeriod={(from,to)=>{
+        setEventPeriodFrom(from);setEventPeriodTo(to);setView('operations');setEventPeriodLoading(true);setError('');
+        void nbki.crmEvents(from,to).then(events=>{setCrmEvents(events);setLoadedEventPeriod({from,to});})
+          .catch(e=>setError(humanizeError(e))).finally(()=>setEventPeriodLoading(false));
+      }} eventIds={(crmEvents?.rows||[]).filter(e=>e.readiness.can_generate_xml).map(e=>e.id)} onChange={()=>void refresh(true)} />
       {view==='operations'&&!!summary?.files.length&&<section className="rounded-lg border p-4 space-y-3" aria-label="Последние результаты">
         <div className="flex flex-wrap justify-between items-center gap-2"><h3 className="font-semibold text-sm">Последние результаты обработки</h3><Button variant="ghost" size="sm" onClick={()=>setView('history')}>Вся история</Button></div>
         {summary.files.slice(0,3).map(file=><div key={file.reg_number} className="text-sm border-t pt-2">

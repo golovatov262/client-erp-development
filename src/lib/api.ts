@@ -2207,16 +2207,22 @@ export type NbkiExchangeConfig = {
   tsp_url?:string; signature_profile?:string; mchd_base64?:string; protocol_version?:number;
   recipient?:NbkiExchangeCertificate; receipt_signer?:NbkiExchangeCertificate;
 };
+export type BkiCoverage = {
+  undated:number;
+  months:{start:string;end:string;total:number;status:string;new:number;waiting:number;accepted:number;rejected:number;excluded:number}[];
+};
 export type NbkiHistoryItem = {
   id:number|null; file_name:string; reg_number:string; event_ids:number[]; status:string;
   error?:string; encrypted_name?:string; created_at:string; source_file_id?:number;
   events_count?:number; accepted?:number|null; rejected?:number|null; receipt_status?:string;
   signature_verified?:boolean; acceptance_basis?:string|null;
+  period_from?:string|null; period_to?:string|null; confirmed_period_end?:string|null;
   receipts?:{kind:number;status:string;receipt_time?:string|null}[];
   errors?:(NbkiReceiptError & {order_num?:number|null})[];
 };
 export type NbkiExchangeStatus = {
   config:NbkiExchangeConfig;
+  coverage?:BkiCoverage;
   packages:(NbkiHistoryItem & {id:number})[];
   history:NbkiHistoryItem[];
   agents:{id:number;name:string;active:boolean;last_seen_at?:string;diagnostic:{error?:string;receipt_error?:string;certificates?:{thumbprint:string;subject:string;valid_until:string}[]}}[];
@@ -2229,7 +2235,8 @@ export type OkbConfig = {
 };
 export type OkbStatus = {
  config:OkbConfig;
+ coverage?:BkiCoverage;
  agents:{id:number;active:boolean;last_seen_at?:string;diagnostic:{error?:string;receipt_error?:string}}[];
- packages:{id:number;file_name:string;status:string;error?:string;events_count:number;accepted:number;rejected:number;receipt_stage:number;created_at:string;receipts?:{kind:number;status:string;warnings?:Record<string,string>[];errors:{error_message?:string;field_name?:string;order_num?:number}[]}[]}[];
+ packages:{id:number;file_name:string;period_from?:string|null;period_to?:string|null;status:string;error?:string;events_count:number;accepted:number;rejected:number;receipt_stage:number;created_at:string;receipts?:{kind:number;status:string;warnings?:Record<string,string>[];errors:{error_message?:string;field_name?:string;order_num?:number}[]}[]}[];
 };
 export type OkbEvents = {from:string;to:string;has_more:boolean;rows:{id:number;contract_no:string;event_name:string;event_kind:string;event_at:string|null;ready:boolean;error?:string;delivery:{status:string}}[]};
