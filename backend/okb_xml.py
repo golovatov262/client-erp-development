@@ -26,4 +26,4 @@ def build(cur,org,ids,sin):
     result=build_event23_batch_xml(cur,org,ids,bureau='okb')
     if result['excluded']:raise ValueError('; '.join(f"{v['event_id']}: {v['reason']}" for v in result['excluded']))
     name,raw=profile_xml(base64.b64decode(result['content_base64']),sin)
-    return dict(file_name=name,raw=raw,sha256=hashlib.sha256(raw).hexdigest(),events=result['events'])
+    return dict(file_name=name,raw=raw,sha256=hashlib.sha256(raw).hexdigest(),events=result['events'],deferred_event_ids=result.get('deferred_event_ids',[]))

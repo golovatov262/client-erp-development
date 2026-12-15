@@ -219,17 +219,13 @@ def admin(cur, conn, org, method, body, actor):
             from .nbki_event23_xml import build_event23_batch_xml
         else:
             from nbki_event23_xml import build_event23_batch_xml
-        if __package__:
-            from .nbki_reporting_policy import paired_ids
-        else:
-            from nbki_reporting_policy import paired_ids
         config = settings(cur,org);ensure_ready(config)
         ids = list(dict.fromkeys(int(i) for i in body.get('event_ids',[])))
         if not ids or len(ids)>100:
             raise ValueError('Выберите от 1 до 100 событий')
         cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('nbki-exchange:'+str(org),))
-        ids = paired_ids(cur,org,ids);reserved(cur,org,ids)
         result = build_event23_batch_xml(cur,org,ids)
+        reserved(cur,org,[item['event_id'] for item in result['events']])
         if result.get('excluded'):
             raise ValueError('Пакет содержит исключённые события: ' + '; '.join(str(r['reason']) for r in result['excluded'])[:1000])
         raw = decode(result['content_base64'])
@@ -237,7 +233,9 @@ def admin(cur, conn, org, method, body, actor):
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
             (org,result['file_name'],result['file_name'].rsplit('.',1)[0],raw,digest(raw),
              [r['event_id'] for r in result['events']],Json(config),actor))
-        result = {'id':cur.fetchone()[0],'file_name':result['file_name']}
+        result = {'id':cur.fetchone()[0],'file_name':result['file_name'],
+                  'events_count':len(result['events']),
+                  'deferred_count':len(result.get('deferred_event_ids',[]))}
     elif action == 'exchange_download':
         columns = 'file_name,xml_payload' if body.get('xml') is True else 'encrypted_name,encrypted_payload'
         cur.execute('SELECT '+columns+' FROM nbki_exchange_packages WHERE id=%s AND org_id=%s',(int(body['id']),org))

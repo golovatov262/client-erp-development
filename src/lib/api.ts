@@ -521,7 +521,7 @@ export const createNbkiApi = (orgId?: number) => ({
     }),
     collateralReadiness: () => request<NbkiCollateralReadiness>("GET", { entity: "nbki", org_id: orgId, action: "collateral_readiness" }),
     event23Xml: (eventId: number) => request<{ file_name: string; content_base64: string; sha256: string; xsd_valid: boolean; business_status: string }>("POST", undefined, { entity: "nbki", org_id: orgId, action: "event23_xml", event_id: eventId }),
-    event23BatchXml: (eventIds: number[]) => request<{ file_name: string; content_base64: string; sha256: string; xsd_valid: boolean; business_status: string; events: { event_id: number; contract_no: string; uid: string }[]; excluded: { event_id: number; reason: string }[] }>("POST", undefined, { entity: "nbki", org_id: orgId, action: "event23_batch_xml", event_ids: eventIds }),
+    event23BatchXml: (eventIds: number[]) => request<{ file_name: string; content_base64: string; sha256: string; xsd_valid: boolean; business_status: string; events: { event_id: number; contract_no: string; uid: string }[]; excluded: { event_id: number; reason: string }[]; deferred_event_ids: number[] }>("POST", undefined, { entity: "nbki", org_id: orgId, action: "event23_batch_xml", event_ids: eventIds }),
     sync1CFacts: () => request<Nbki1CFactsSync>("POST", undefined, { entity: "nbki", org_id: orgId, action: "sync_1c_facts" }),
     inspectLoan: (loanId: number) => request<NbkiInspection>("GET", { entity: "nbki", org_id: orgId, action: "inspect_loan", loan_id: loanId }),
     createDraft: (loanId: number) => request<{ id: number; contract_no: string; checks: NbkiDraft["checks"] }>("POST", undefined, {

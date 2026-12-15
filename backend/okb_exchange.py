@@ -132,7 +132,8 @@ def admin(cur,conn,org,method,body,actor):
         pid=cur.fetchone()[0]
         for item in result['events']:
             cur.execute('INSERT INTO okb_package_events(package_id,event_id,order_num) VALUES(%s,%s,%s)',(pid,item['event_id'],item['order_num']))
-        result={'id':pid,'file_name':result['file_name']}
+        result={'id':pid,'file_name':result['file_name'],'events_count':len(result['events']),
+                'deferred_count':len(result.get('deferred_event_ids',[]))}
     elif action=='cancel':
         cur.execute("UPDATE okb_packages SET status='cancelled',updated_at=now() WHERE id=%s AND org_id=%s AND status IN ('queued','failed') RETURNING id",(int(body['id']),org))
         if not cur.fetchone():raise ValueError('Отмена недоступна: файл мог быть отправлен')

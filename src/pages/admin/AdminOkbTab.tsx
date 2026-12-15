@@ -40,7 +40,7 @@ export default function AdminOkbTab({activeView,onViewChange,hideNavigation=fals
     {!state?.config.enabled&&<p>Обмен выключен. <button className="underline" onClick={()=>setView('settings')}>Заполнить настройки подключения</button></p>}
     {dirty&&<p>Сохраните изменения настроек перед отправкой.</p>}
     {events&&(events.from!==from||events.to!==to)&&<p>Период изменён. Нажмите «Показать события» перед отправкой.</p>}
-    <Button disabled={busy||dirty||!ready.length||!state?.config.enabled||events?.from!==from||events?.to!==to} onClick={()=>void run(async()=>{const r=await api.okb.action<{id:number}>('prepare',{event_ids:ready});setMessage(`Пакет ОКБ №${r.id} поставлен в очередь Windows-компонента`);await load();})}>Отправить в ОКБ · событий: {ready.length}</Button>
+    <Button disabled={busy||dirty||!ready.length||!state?.config.enabled||events?.from!==from||events?.to!==to} onClick={()=>void run(async()=>{const r=await api.okb.action<{id:number;events_count:number;deferred_count:number}>('prepare',{event_ids:ready});setMessage(`Пакет ОКБ №${r.id} поставлен в очередь Windows-компонента · событий: ${r.events_count}.${r.deferred_count?' Оставшиеся события доступны для следующего пакета; начисление и платёж передаются вместе.':''}`);await load();})}>Отправить в ОКБ · событий: {ready.length}</Button>
     <h3 className="border-t pt-3 font-semibold">3. Дождаться извещений</h3><p className="text-muted-foreground">Извещение №1 подтверждает получение файла. Извещение №2 показывает принятые и отклонённые события. {state?.config.auto_receive?'Компонент получает и проверяет ответы автоматически.':'Автоматическое получение выключено — включите его в настройках.'}</p>
    </CardContent></Card>
   </>}

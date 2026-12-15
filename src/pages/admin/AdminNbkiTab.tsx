@@ -130,7 +130,7 @@ const AdminNbkiTab = ({orgId = 2, orgName = "Эксперт Финанс", activ
             return `${source ? `${source.contract_no} · платёж от ${source.payment_date || "дата неизвестна"} · ${source.payment.amount ?? "—"} ₽` : "Событие"}: ${event.reason}`;
           }).join("\n")}`
         : "";
-      setBatchResult(`Пакет XML: сформировано ${result.events.length} событий по ${new Set(result.events.map(event => event.uid)).size} заёмщикам; исключено для проверки: ${result.excluded.length}.${excludedNote}`);
+      setBatchResult(`Пакет XML: сформировано ${result.events.length} событий по ${new Set(result.events.map(event => event.uid)).size} заёмщикам; исключено для проверки: ${result.excluded.length}.${result.deferred_event_ids?.length ? ` Осталось для следующего пакета: ${result.deferred_event_ids.length}. Начисление и платёж передаются вместе.` : ""}${excludedNote}`);
     } catch (e) { setError(humanizeError(e)); }
     finally { setBuildingEventBatch(false); }
   };

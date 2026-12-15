@@ -424,12 +424,14 @@ def build_event23_batch_xml(cur, org_id: int, event_ids: list[int], *, bureau="n
     if not ids or len(ids) > 100 or any(value <= 0 for value in ids):
         raise ValueError('Укажите от 1 до 100 корректных ID событий')
 
+    deferred = []
     if cur is not None:
         if __package__:
-            from .nbki_reporting_policy import paired_ids
+            from .nbki_reporting_policy import paired_ids, limit_paired_ids
         else:
-            from nbki_reporting_policy import paired_ids
+            from nbki_reporting_policy import paired_ids, limit_paired_ids
         ids=paired_ids(cur,org_id,ids,bureau=bureau)
+        ids, deferred = limit_paired_ids(cur, org_id, ids)
 
     nodes_by_id = {}
     first_root = None
@@ -508,7 +510,7 @@ def build_event23_batch_xml(cur, org_id: int, event_ids: list[int], *, bureau="n
             'content_base64': base64.b64encode(raw).decode('ascii'),
             'sha256': hashlib.sha256(raw).hexdigest(), 'xsd_version': '5.1',
             **validation, 'readiness': generation_readiness(validation), 'business_status': 'candidate_requires_regulatory_review',
-            'events': exported, 'excluded': excluded}
+            'events': exported, 'excluded': excluded, 'deferred_event_ids': deferred}
 
 
 def generation_readiness(validation: dict) -> dict:

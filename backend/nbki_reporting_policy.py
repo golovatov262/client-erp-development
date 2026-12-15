@@ -197,3 +197,34 @@ def paired_ids(cur,org,ids,*,bureau="nbki"):
             if delivery_state(cur,org,eid)['status'] not in ('accepted','exported'):result.append(eid)
     result.extend(i for i in ids if i not in related)
     return list(dict.fromkeys(result))
+
+
+def limit_paired_ids(cur, org, ids, limit=100):
+    """Take complete pending groups only; return deferred IDs explicitly."""
+    ids = list(dict.fromkeys(ids))
+    if len(ids) <= limit:
+        return ids, []
+    pending = set(ids)
+    neighbors = {eid: set() for eid in ids}
+    for before, after in reporting_pairs(cur, org, ids):
+        if before in pending and after in pending:
+            neighbors[before].add(after)
+            neighbors[after].add(before)
+    selected, seen = set(), set()
+    for eid in ids:
+        if eid in seen:
+            continue
+        group, todo = set(), [eid]
+        while todo:
+            item = todo.pop()
+            if item in group:
+                continue
+            group.add(item)
+            todo.extend(neighbors[item] - group)
+        seen.update(group)
+        if len(group) > limit:
+            raise ValueError('Связанная группа событий превышает размер пакета; требуется проверка связей')
+        if len(selected) + len(group) <= limit:
+            selected.update(group)
+    return ([eid for eid in ids if eid in selected],
+            [eid for eid in ids if eid not in selected])

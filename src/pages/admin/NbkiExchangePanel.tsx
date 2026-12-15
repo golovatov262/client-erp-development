@@ -47,8 +47,8 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
     setConfig(result.config);setRecipient(null);setReceipt(null);setMchd(null);setEditing(false);setMessage('Настройки сохранены');
   });
   const prepare=()=>run(async()=>{
-    const result=await nbki.exchangeAction<{id:number}>('exchange_prepare',{event_ids:eventIds});
-    setMessage(`Пакет №${result.id} поставлен в очередь Windows-компонента`);
+    const result=await nbki.exchangeAction<{id:number;events_count:number;deferred_count:number}>('exchange_prepare',{event_ids:available});
+    setMessage(`Пакет №${result.id} поставлен в очередь Windows-компонента · событий: ${result.events_count}.${result.deferred_count?' Оставшиеся события доступны для следующего пакета; начисление и платёж передаются вместе.':''}`);
   });
   const createAgent=()=>run(async()=>{
     const result=await nbki.exchangeAction<{token:string}>('exchange_agent_create');setToken(result.token);
@@ -136,9 +136,7 @@ export default function NbkiExchangePanel({orgId,eventIds,onChange,view,periodPe
       <p className="text-xs text-muted-foreground">ПК с ключом должен быть включён, компонент — запущен. Последняя связь: {lastSeen?new Date(lastSeen).toLocaleString('ru-RU'):'ещё не было'}.</p>
       {!state&&!error&&<p role="status">Проверяем состояние обмена…</p>}
       {state&&!configured&&<p>Обмен ещё не настроен. <button className="underline" onClick={onSettings}>Открыть настройки</button></p>}
-      <Button disabled={periodPending||busy||editing||!available.length||!state?.config.recipient||!state?.config.signer_thumbprint||!state?.config.tsp_url||state?.config.signature_profile!=='CAdES-T'||!state?.config.package_suffix} onClick={()=>{
-        if(available.length!==eventIds.length){void run(async()=>{const r=await nbki.exchangeAction<{id:number}>('exchange_prepare',{event_ids:available});setMessage(`Пакет №${r.id} поставлен в очередь`);});}else void prepare();
-      }}>{state?.config.transport==='nbki_https'?'Отправить в НБКИ':'Подготовить защищённый файл'} · событий: {available.length}</Button>
+      <Button disabled={periodPending||busy||editing||!available.length||!state?.config.recipient||!state?.config.signer_thumbprint||!state?.config.tsp_url||state?.config.signature_profile!=='CAdES-T'||!state?.config.package_suffix} onClick={()=>void prepare()}>{state?.config.transport==='nbki_https'?'Отправить в НБКИ':'Подготовить защищённый файл'} · событий: {available.length}</Button>
       {editing&&<p>Сохраните настройки перед подготовкой пакета.</p>}
       {periodPending&&<p className="text-amber-700">Сначала нажмите «Показать период», чтобы отправить события за выбранные даты.</p>}
       {state&&configured&&!available.length&&<p className="text-muted-foreground">Нет готовых событий для нового пакета. Проверьте причины в списке выше или дождитесь новых событий.</p>}
