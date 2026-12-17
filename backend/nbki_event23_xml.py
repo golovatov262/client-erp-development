@@ -375,7 +375,7 @@ def build_event23_xml(cur, org_id: int, event_id: int, *, _include_related=True,
         issues = list(dict.fromkeys((crm_debt or {}).get('issues', []) + smp.get('issues', [])))
         raise ValueError('Не удалось рассчитать среднемесячный платёж по данным графика CRM: ' + '; '.join(issues))
     if debt_preview.get('status') != 'candidate_from_crm_components':
-        raise ValueError('Не удалось получить согласованный срез долга CRM: ' + '; '.join(debt_preview['issues']))
+        raise ValueError('Не удалось получить согласованный срез долга CRM: ' + '; '.join(dict.fromkeys(debt_preview['issues'] + interest.get('issues', []))))
     if not facts['event_occurred_at']:
         raise ValueError('У события CRM отсутствуют дата и время наступления')
     if not facts['loan'].get('terms'):

@@ -365,7 +365,7 @@ def build_lifecycle_xml(cur, org_id, event_id, row, *, bureau="nbki"):
             from .nbki_debt_changes import require_debt_change
         else:
             from nbki_debt_changes import require_debt_change
-        require_debt_change(cur,org_id,payload,event_id)
+        require_debt_change(cur,org_id,payload,event_id,bureau=bureau)
     payload = prepare_guarantor_payload(payload) if payload.get('guarantor') else payload
     s = payload['snapshot']
     facts = copy.deepcopy(payload['facts'])

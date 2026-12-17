@@ -157,7 +157,32 @@ def review_debt_change(cur,org_id,uid,occurred_at,evidence):
     return dict(result,baseline=ref,accepted=previous,current=current)
 
 
-def require_debt_change(cur,org_id,payload,event_id=None):
+def previously_reported_crm_state(cur, org_id, payload, event_id):
+    """Verify this exact frozen CRM state, never substitute another bureau's sums."""
+    from datetime import datetime
+    cur.execute("""SELECT f.xml_gzip,f.xml_sha256,fe.order_num,fe.event_time
+        FROM nbki_file_events fe JOIN nbki_source_files f ON f.id=fe.source_file_id
+        WHERE f.org_id=%s AND f.archived_at IS NULL AND fe.crm_event_id=%s
+          AND fe.delivery_status='accepted' ORDER BY f.id DESC""", (org_id,event_id))
+    current=evidence_state(payload['debt_evidence'])
+    uid=payload['facts']['uid']
+    at=datetime.fromisoformat(payload['facts']['event_occurred_at'])
+    for compressed,digest,order,when in cur.fetchall():
+        raw=gzip.decompress(bytes(compressed))
+        if hashlib.sha256(raw).hexdigest()!=digest.strip():
+            raise ValueError('Контрольная сумма принятого XML не совпала')
+        nodes=[n for n in ET.fromstring(raw).findall('.//Events/*') if n.get('orderNum')==str(order)]
+        if len(nodes)!=1:raise ValueError('Событие отсутствует в принятом XML')
+        node=nodes[0]
+        if (node.tag!=payload['event_name'] or node.findtext('FL_17_DealUid/uid')!=uid
+                or when not in (at,at.replace(microsecond=0))):
+            raise ValueError('Принятый XML не соответствует снимку события CRM')
+        if accepted_state(node)==current:
+            return {'decision':'previously_reported','reason':'Сохранённый срез CRM сверён с ранее переданным событием; доставка в ОКБ проверяется отдельно','changes':{}}
+    return None
+
+
+def require_debt_change(cur,org_id,payload,event_id=None,*,bureau="nbki"):
     from datetime import datetime
     if payload.get('reporting_kind'):
         if payload.get('time_pending') or payload.get('financial_reconstruction_required') or payload.get('blockers'):
@@ -168,6 +193,11 @@ def require_debt_change(cur,org_id,payload,event_id=None):
             raise ValueError('Не подтверждено основание формирования события задолженности')
         evidence_state(payload['debt_evidence'])
         return {'decision':row[0],'reason':payload['basis'],'changes':{}}
+    if bureau == 'okb':
+        prior=previously_reported_crm_state(cur,org_id,payload,event_id)
+        if prior:return prior
+    elif bureau != 'nbki':
+        raise ValueError('Неизвестное бюро')
     review=review_debt_change(cur,org_id,payload['facts']['uid'],
         datetime.fromisoformat(payload['snapshot']['occurred_at']),payload['debt_evidence'])
     if review['decision']=='initial_snapshot' and review['authorization']['event_id']!=event_id:

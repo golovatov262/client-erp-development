@@ -105,3 +105,22 @@ closing accounting day, with zero remaining scheduled principal/interest and
 zero overdue principal/interest. Residual penalty remains in the calculation.
 This does not waive penalty, alter due dates, or relax validation for unpaid rows.
 Previously prepared files and bureau receipt outcomes remain unchanged.
+
+## Historical CRM debt events — 2026-12-17
+
+For an immutable non-payment CRM debt event already reported to NBKI, OKB export
+may verify that exact event against its linked accepted XML, rather than compare
+it with a later NBKI baseline. The source file hash, org/event linkage, UID, name,
+time and all debt components/arrears indicators must match. Amounts still come
+from the checksum-verified CRM payload; accepted XML is comparison evidence only.
+OKB delivery/duplicate gates, mandatory FL_22 and XSD remain independent and active.
+NBKI generation retains its original gate. This unblocks 48 November 11 snapshots.
+
+The separate historical payments 2730 and 2940 remain blocked by a real mismatch
+between frozen posting balances and the owner-authorized reconstructed ledger
+(loan16-full-due-date-correction-20261202-v1 and loan-45-full-scheduled-history-20261120).
+Their accepted NBKI evidence was deliberately preserved by those reconstructions.
+The serializer now exposes the underlying financial mismatch in its error instead
+of only saying that the interest calculation is unavailable. No ledger, snapshot,
+accepted file or receipt is modified by this change; reporting correction remains
+separate work for payment event 36 and the event pair 591/592.
