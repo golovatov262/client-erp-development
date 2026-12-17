@@ -48,27 +48,44 @@ def sync_file_delivery(cur, file_id):
                'accepted': accepted, 'rejected': rejected, 'errors': errors}
     outcomes = receipt_outcomes(events, receipt)
     cur.execute('SELECT xml_gzip FROM nbki_source_files WHERE id=%s',(file_id,))
-    source_xml=ET.fromstring(gzip.decompress(bytes(cur.fetchone()[0])))
+    source_raw=gzip.decompress(bytes(cur.fetchone()[0]))
+    source_xml=ET.fromstring(source_raw)
+    cur.execute('''SELECT p.event_ids FROM nbki_exchange_packages p
+        JOIN nbki_source_files f ON f.org_id=p.org_id AND f.reg_number=p.reg_number
+        WHERE f.id=%s AND p.xml_sha256=%s AND p.xml_payload=%s''',
+        (file_id,hashlib.sha256(source_raw).hexdigest(),source_raw))
+    package=cur.fetchone()
+    package_order={eid:index for index,eid in enumerate(package[0])} if package else {}
     xml_events={int(n.get('orderNum')):n for n in source_xml.findall('.//Events/*')}
+    # XML serializes timestamps to whole seconds; CRM retains posting microseconds.
+    # Only a whole-second XML timestamp can match the truncated alternative.
+    # UID/contract and same-time payload matching still disambiguate candidates.
     linked = set()
     for event in events:
         ids = []
         if event['event_name'] == 'FL_Event_2_3' and event['contract_no'] and event['uid']:
             cur.execute('''SELECT e.id FROM nbki_crm_events e JOIN loans l ON l.id=e.loan_id
                 WHERE e.org_id=%s AND l.contract_no=%s AND e.source_type='loan_payment'
-                AND e.event_occurred_at=%s AND %s IN (
+                AND (e.event_occurred_at=%s OR date_trunc('second',e.event_occurred_at)=%s) AND %s IN (
                     SELECT uid FROM nbki_deals WHERE org_id=e.org_id AND loan_id=e.loan_id AND deal_role='borrower'
                     UNION SELECT uid FROM nbki_event_deals WHERE org_id=e.org_id AND loan_id=e.loan_id AND role='borrower'
                     UNION SELECT loan_uid FROM loan_bki_fields WHERE org_id=e.org_id AND loan_id=e.loan_id)''',
-                (org, event['contract_no'], event['event_time'], event['uid']))
+                (org, event['contract_no'], event['event_time'], event['event_time'], event['uid']))
             ids = [r[0] for r in cur.fetchall()]
         cur.execute("""SELECT id FROM nbki_crm_events WHERE org_id=%s
-            AND event_name=%s AND subject_uid=%s AND event_occurred_at=%s
-            AND event_payload IS NOT NULL""", (org,event['event_name'],event['uid'],event['event_time']))
+            AND event_name=%s AND COALESCE(subject_uid,event_payload->'facts'->>'uid')=%s
+            AND (event_occurred_at=%s OR date_trunc('second',event_occurred_at)=%s)
+            AND event_payload IS NOT NULL""", (org,event['event_name'],event['uid'],event['event_time'],event['event_time']))
         ids.extend(r[0] for r in cur.fetchall())
         ids=list(dict.fromkeys(ids))
         if len(ids)>1:
             ids=match_same_time_events(cur,ids,xml_events[event['order_num']])
+        if len(ids)>1 and package_order:
+            # Byte-identical locally prepared XML retains the stable event sequence.
+            # Equal-second, identical nodes (payment then next accrual) must be
+            # linked once each, in their original package order, not guessed.
+            candidates=[eid for eid in ids if eid in package_order and eid not in linked]
+            ids=[min(candidates,key=package_order.get)] if candidates else []
         event_id = ids[0] if len(ids) == 1 else None
         cur.execute('''UPDATE nbki_file_events SET crm_event_id=%s,delivery_status=%s,
             reported_accepted=%s WHERE source_file_id=%s AND order_num=%s''',
