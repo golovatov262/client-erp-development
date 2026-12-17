@@ -83,8 +83,24 @@ def _loan_terms(cur, facts):
     return terms, cur.fetchone()
 
 
+def validate_payment_totals(payment):
+    """Check the exact rounded FL28 values, for payments and frozen lifecycle events."""
+    for label,group in [('Последний платёж (ФЛ_28.2)',payment),
+                        ('Накопленные платежи (ФЛ_28.6)',payment.get('cumulative',{}))]:
+        try:
+            values={k:Decimal(str(group[k])) for k in ('amount','principal','interest','penalty')}
+            if any(not v.is_finite() or v<0 for v in values.values()):raise ValueError()
+            amounts={k:Decimal(_money(v)) for k,v in values.items()}
+        except (KeyError,TypeError,ValueError,ArithmeticError) as exc:
+            raise ValueError(f'{label}: некорректные суммы в снимке CRM') from exc
+        components=sum(amounts[k] for k in ('principal','interest','penalty'))
+        if amounts['amount']!=components:
+            raise ValueError(f"{label}: сумма {amounts['amount']:.2f} не равна составляющим {components:.2f}; требуется исправление исторического снимка")
+
+
 def _event(cur, facts, accounting, debt, debt_preview, interest, smp, *, bureau="nbki"):
     loan, payment, terms = facts['loan'], facts['payment'], facts['loan']['terms']
+    validate_payment_totals(payment)
     event_at = datetime.fromisoformat(facts['event_occurred_at'])
     event = ET.Element('FL_Event_2_3', {
         'operationCode': 'B', 'orderNum': '1',
