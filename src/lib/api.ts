@@ -2209,7 +2209,7 @@ export type NbkiExchangeConfig = {
 };
 export type BkiCoverage = {
   undated:number;
-  months:{start:string;end:string;total:number;status:string;new:number;waiting:number;accepted:number;rejected:number;excluded:number}[];
+  months:{start:string;end:string;total:number;status:string;new:number;waiting:number;accepted:number;rejected:number;excluded:number;superseded?:number}[];
 };
 export type NbkiHistoryItem = {
   id:number|null; file_name:string; reg_number:string; event_ids:number[]; status:string;

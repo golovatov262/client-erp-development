@@ -310,8 +310,17 @@ def build_event23_xml(cur, org_id: int, event_id: int, *, _include_related=True,
         else: from okb_delivery import check_delivery
     elif bureau != 'nbki': raise ValueError('Неизвестное бюро')
     check_delivery(cur, org_id, event_id)
-    cur.execute('SELECT event_payload,evidence_sha256 FROM nbki_crm_events WHERE id=%s AND org_id=%s', (event_id,org_id))
+    if __package__:from .bki_corrections import SUPERSEDED
+    else:from bki_corrections import SUPERSEDED
+    cur.execute('SELECT event_payload,evidence_sha256,'+SUPERSEDED+' FROM nbki_crm_events e WHERE e.id=%s AND e.org_id=%s', (event_id,org_id))
     lifecycle = cur.fetchone()
+    if lifecycle and len(lifecycle)>2:
+        if lifecycle[2]:raise ValueError('Для события подготовлена отдельная корректировка 3.2; отправьте её вместо прежней версии')
+        lifecycle=lifecycle[:2]
+    if lifecycle and lifecycle[0] and lifecycle[0].get('correction_32'):
+        if __package__:from .bki_corrections import build as build_correction
+        else:from bki_corrections import build as build_correction
+        return build_correction(cur,org_id,event_id,lifecycle,bureau=bureau)
     if lifecycle and lifecycle[0] and lifecycle[0].get('collection_court'):
         if __package__:
             from .collection_bki import build as build_court

@@ -67,9 +67,11 @@ def ensure_ready(config):
 def queue(cur,org,start,end):
     start=date.fromisoformat(start);end=date.fromisoformat(end)
     if start>end:raise ValueError('Начало периода позже окончания')
+    if __package__:from .bki_corrections import SUPERSEDED
+    else:from bki_corrections import SUPERSEDED
     cur.execute('''SELECT e.id,l.contract_no,e.event_name,e.event_kind,e.event_occurred_at
         FROM nbki_crm_events e JOIN loans l ON l.id=e.loan_id
-        WHERE e.org_id=%s AND l.bki_enabled IS TRUE AND e.status!='excluded'
+        WHERE NOT ('''+SUPERSEDED+''') AND e.org_id=%s AND l.bki_enabled IS TRUE AND e.status!='excluded'
         AND ((e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date BETWEEN %s AND %s OR e.event_occurred_at IS NULL)
         AND NOT EXISTS(SELECT 1 FROM okb_package_events pe JOIN okb_packages p ON p.id=pe.package_id
           WHERE pe.event_id=e.id AND p.org_id=e.org_id AND p.status NOT IN ('cancelled','failed')

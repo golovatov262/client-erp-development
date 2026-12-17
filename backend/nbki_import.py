@@ -174,6 +174,19 @@ def parse_source_xml(raw: bytes, *, source_id=SOURCE_ID, source_inn=SOURCE_INN) 
             uid, number = _text(uid_block, "uid"), _text(uid_block, "num")
             if not uid or not number:
                 raise ValueError("В событии договора отсутствует УИД или номер")
+            # A 3.2 wrapper is one receipt item; its nested groups describe the deal.
+            # Do not count nested orderNum values as separate transport events.
+            if event.tag == "FL_Event_3_2":
+                nested = [n for n in event if n.tag.startswith('FL_Event_')]
+                if not nested or any(_text(n.find('FL_17_DealUid'), 'uid') != uid for n in nested):
+                    raise ValueError('Корректировка содержит другой УИД или пустую историю')
+                candidates = [n for n in nested if n.find('FL_18_Deal') is not None]
+                if not candidates:
+                    raise ValueError('В корректировке отсутствуют реквизиты сделки')
+                # Preserve the wrapper timestamp in the reporting registry.
+                corrected = candidates[-1]
+                corrected.attrib = dict(corrected.attrib, eventDateTime=event.get('eventDateTime'))
+                event = corrected
             deal_block = event.find("FL_18_Deal" if is_fl else "UL_11_Deal")
             when = _datetime(event.attrib.get("eventDateTime"))
             if event.tag == "FL_Event_2_4" and deal_block is None:

@@ -13,12 +13,12 @@ def summarize(rows, today=None):
             undated += count
             continue
         key = day.replace(day=1)
-        bucket = months.setdefault(key, dict(new=0, waiting=0, accepted=0, rejected=0, excluded=0))
+        bucket = months.setdefault(key, dict(new=0, waiting=0, accepted=0, rejected=0, excluded=0,superseded=0))
         bucket[state] += count
     if months:
         first, last = min(months), max(max(months), today.replace(day=1))
         while first <= last:
-            months.setdefault(first, dict(new=0, waiting=0, accepted=0, rejected=0, excluded=0))
+            months.setdefault(first, dict(new=0, waiting=0, accepted=0, rejected=0, excluded=0,superseded=0))
             first = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
     result = []
     for month, counts in sorted(months.items(), reverse=True):
@@ -27,7 +27,8 @@ def summarize(rows, today=None):
         status = ('needs_action' if counts['new'] or counts['rejected'] else
                   'waiting' if counts['waiting'] else
                   'excluded' if counts['excluded'] else
-                  'accepted' if counts['accepted'] else 'empty')
+                  'accepted' if counts['accepted'] else
+                  'superseded' if counts['superseded'] else 'empty')
         result.append(dict(start=month.isoformat(), end=end.isoformat(), total=total,
                            status=status, **counts))
     return dict(months=result, undated=undated)
@@ -56,10 +57,13 @@ def coverage(cur, org, bureau):
             AND p.status IN ('queued','processing','sending','sent','delivery_unknown'))'''
     else:
         raise ValueError('Неизвестное бюро')
+    if __package__:from .bki_corrections import SUPERSEDED
+    else:from bki_corrections import SUPERSEDED
     # Match each bureau's delivery priority; a later retry must not count twice.
     cur.execute('''SELECT (e.event_occurred_at AT TIME ZONE 'Europe/Moscow')::date AS day,
         CASE WHEN d.state='accepted' THEN 'accepted'
              WHEN ''' + active + ''' THEN 'waiting'
+             WHEN '''+SUPERSEDED+''' THEN 'superseded'
              WHEN e.status='excluded' OR l.bki_enabled IS NOT TRUE THEN 'excluded'
              WHEN d.state='rejected' THEN 'rejected'
              WHEN d.state IN ('pending','exported') THEN 'waiting'

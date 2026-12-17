@@ -119,8 +119,11 @@ def review_debt_change(cur,org_id,uid,occurred_at,evidence):
         LEFT JOIN nbki_debt_reporting_triggers rt ON rt.event_id=ce.id
         WHERE f.org_id=%s AND f.archived_at IS NULL AND fe.delivery_status='accepted'
           AND COALESCE(fe.source_uid,d.uid)=%s AND fe.event_name IN (
-            'FL_Event_2_1','FL_Event_2_3','FL_Event_2_5','FL_Event_2_10','FL_Event_2_11')
-        ORDER BY fe.event_time DESC NULLS LAST,
+            'FL_Event_2_1','FL_Event_2_3','FL_Event_2_5','FL_Event_2_10','FL_Event_2_11','FL_Event_3_2')
+        ORDER BY CASE WHEN fe.event_name='FL_Event_3_2' THEN COALESCE(
+            (ce.event_payload->'correction_32'->'entries'->-1->'payload'->'facts'->>'event_occurred_at')::timestamptz,
+            fe.event_time) ELSE fe.event_time END DESC NULLS LAST,
+          (fe.event_name='FL_Event_3_2') DESC,
           CASE WHEN ce.source_type='loan_payment' OR rt.kind='payment_due' THEN 2 ELSE 1 END DESC,
           f.document_time DESC,f.id DESC,fe.order_num DESC LIMIT 1""",(org_id,uid))
     row=cur.fetchone()
@@ -152,7 +155,19 @@ def review_debt_change(cur,org_id,uid,occurred_at,evidence):
     events=[n for n in root.findall('.//Events/*') if n.get('orderNum')==str(order)]
     if len(events)!=1 or events[0].findtext('FL_17_DealUid/uid')!=uid or events[0].tag!=name:
         raise ValueError('Принятый XML не соответствует записи журнала событий')
-    current=evidence_state(evidence);previous=accepted_state(events[0])
+    baseline_event=events[0]
+    if name=='FL_Event_3_2':
+        nested=[n for n in baseline_event if n.tag.startswith('FL_Event_')]
+        if not nested or any(n.findtext('FL_17_DealUid/uid')!=uid for n in nested):
+            raise ValueError('Принятая корректировка содержит неполную историю')
+        baseline_event=nested[-1]
+        from datetime import datetime
+        when=datetime.fromisoformat(baseline_event.get('eventDateTime'))
+        ref['event_at']=when.isoformat()
+        ref['correction']=True
+        if baseline_event.tag in ('FL_Event_2_5','FL_Event_2_10','FL_Event_2_11'):
+            return {'decision':'terminated','reason':'Принята корректировка прекращения обязательства','baseline':ref,'changes':{}}
+    current=evidence_state(evidence);previous=accepted_state(baseline_event)
     result=compare_states(current,previous,occurred_at,when)
     return dict(result,baseline=ref,accepted=previous,current=current)
 

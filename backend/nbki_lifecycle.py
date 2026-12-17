@@ -552,6 +552,8 @@ def refresh_event_metadata(cur, org_id, event_id):
         raise ValueError('Событие операции не найдено')
     check_delivery(cur,org_id,event_id)
     loan_id, old, digest = row
+    if old.get('correction_32'):
+        raise ValueError('Исправление истории 3.2 требует новой проверенной версии всех исторических снимков')
     if old.get('collection_court'):
         raise ValueError('Судебные сведения исправляются в деле взыскания с сохранением версии и времени события')
     payload = copy.deepcopy(old)

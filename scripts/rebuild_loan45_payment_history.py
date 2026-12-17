@@ -37,7 +37,7 @@ def capture(cur):
         snapshots=fetch(cur,'nbki_payment_posting_snapshots','loan_id=%s ORDER BY payment_id'),
         events=fetch(cur,'nbki_crm_events','loan_id=%s ORDER BY id'))
 
-def rebuild(state):
+def rebuild(state, *, capture_stages=False):
     loan=state['loan'][0]; schedules=copy.deepcopy(state['schedule']); payments=copy.deepcopy(state['payments'])
     rate=loan['rate']/1200; balance=loan['amount']; allocations=[]
     def recalc(rows, running):
@@ -53,6 +53,7 @@ def rebuild(state):
         s.update(covered_i=D(0),covered_p=D(0),paid_amount=D(0),paid_date=None,payment_id=None)
     monthly=recalc(schedules,balance)
     check(monthly==D('7960.80'),'Initial schedule does not match preserved first period')
+    stages=[];initial=copy.deepcopy(schedules)
     for p in payments:
         day=p['payment_date']; month=(day.year,day.month)
         rows=[s for s in schedules if (s['payment_date'].year,s['payment_date'].month)<=month and s['paid_amount']<s['payment_amount']]
@@ -79,6 +80,7 @@ def rebuild(state):
                     (s['payment_date']>day if overdue else (s['payment_date'].year,s['payment_date'].month)>month)]
             if future:monthly=recalc(future,balance)
         check(p['interest_part']+p['principal_part']+p['penalty_part']==p['amount'],'Payment does not balance')
+        if capture_stages:stages.append(dict(payment=copy.deepcopy(p),schedule=copy.deepcopy(schedules),balance=balance,monthly=monthly,allocations=copy.deepcopy(allocations)))
     for s in schedules:
         fully_paid=s['paid_amount']==s['payment_amount']
         s['status']='paid' if fully_paid else ('overdue' if s['payment_date']<date(2026,11,20) else ('partial' if s['paid_amount'] else 'pending'))
@@ -89,7 +91,8 @@ def rebuild(state):
     check(schedules[-1]['balance_after']==0,'Schedule does not amortize')
     check(balance==D('140038.52') and monthly==D('7693.03'),'Reviewed reconstruction changed')
     check(payments[-1]['interest_part']==D('4658.58') and payments[-1]['principal_part']==D('3302.42'),'November result changed')
-    return payments,schedules,allocations,balance,monthly
+    result=(payments,schedules,allocations,balance,monthly)
+    return (result,stages,initial) if capture_stages else result
 
 def verify_engine(cur,state,plan):
     """Replay the same receipts (net of already collected penalties) through v2
